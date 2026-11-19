@@ -1,4 +1,41 @@
+import express from "express";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import { env } from "./config/env.js"
+
+const app = express();
+
+app.use(cookieParser());
+app.use(express.json({ limit: "300kb" }));
+app.use(cors({ origin: true, credentials: true }))
 
 
-function main() { }
-main()
+// https://expressjs.com/en/advanced/healthcheck-graceful-shutdown
+const server = app.listen(env.APP_PORT)
+let shuttingDown = false;
+
+function shutdown(signal: "SIGTERM" | "SIGINT") {
+  if (shuttingDown) return;
+  shuttingDown = false;
+
+  console.log(`Received ${signal}`);
+
+  setTimeout(() => {
+    console.error("Shutdown timed out");
+    process.exit(1)
+  }, 8_000).unref();
+
+
+  server.close((error) => {
+    if (error) {
+      console.error("Failed to connect HTTP server", error);
+      process.exitCode = 1;
+      return;
+    }
+
+    console.log("HTTP server closed");
+  });
+}
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
