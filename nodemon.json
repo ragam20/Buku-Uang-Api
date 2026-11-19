@@ -1,0 +1,7 @@
+{
+  "watch":["src/server.js", "env"],
+  "ext": "js,ts,json",
+  "ignore": ["src/**/*.spec.ts", "src/**/*.test.ts"],
+  "exec": ["tsc ./src/server.ts"],
+  "delay": 500
+}
