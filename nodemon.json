@@ -1,7 +1,8 @@
 {
-  "watch":["src/server.js", "env"],
-  "ext": "js,ts,json",
+  "watch": ["src", ".env"],
+  "ext": "ts,js,json",
   "ignore": ["src/**/*.spec.ts", "src/**/*.test.ts"],
-  "exec": ["tsc ./src/server.ts"],
+  "exec": "node --import tsx",
+  "signal": "SIGTERM",
   "delay": 500
 }

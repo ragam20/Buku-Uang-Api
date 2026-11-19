@@ -16,7 +16,7 @@ let shuttingDown = false;
 
 function shutdown(signal: "SIGTERM" | "SIGINT") {
   if (shuttingDown) return;
-  shuttingDown = false;
+  shuttingDown = true;
 
   console.log(`Received ${signal}`);
 
