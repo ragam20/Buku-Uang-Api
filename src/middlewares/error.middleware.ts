@@ -1,8 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
 import { env } from "../config/env.js";
+import { getDatabaseErrorResponse } from "../db/errors.js";
 import { HttpException } from "../exceptions/http.execption.js";
 import type { ApiResponse, ValidationError } from "../responses/base.response.js";
+import { getHttpErrorCode } from "../utils/http.utils.js";
 
 const isProduction = env.APP_ENV === "prod" || env.APP_ENV === "production";
 
@@ -16,11 +18,14 @@ export function errorMiddleware(
     return next(err);
   }
 
+  const databaseError = getDatabaseErrorResponse(err);
   let status = 500;
   let message = "Internal Server Error";
   let details: ValidationError[] = [];
 
-  if (err instanceof HttpException) {
+  if (databaseError) {
+    status = databaseError.status;
+  } else if (err instanceof HttpException) {
     status = err.status;
     message = err.message;
   } else if (err instanceof ZodError) {
@@ -52,15 +57,15 @@ export function errorMiddleware(
   const response: ApiResponse<null> = {
     success: false,
     data: null,
-    errorInfo: {
-      code: String(status),
+    errorInfo: databaseError?.errorInfo ?? {
+      code: getHttpErrorCode(status),
       message,
       details,
     },
     timestamp: new Date().toISOString(),
   };
 
-  if (!isProduction && err instanceof Error && err.stack !== undefined) {
+  if (!databaseError && !isProduction && err instanceof Error && err.stack !== undefined) {
     response.stack = err.stack;
   }
 
