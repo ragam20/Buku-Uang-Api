@@ -3,6 +3,7 @@ import { ZodError } from "zod";
 import { env } from "../config/env.js";
 import { HttpException } from "../exceptions/http.execption.js";
 import type { ApiResponse, ValidationError } from "../responses/base.response.js";
+import { getHttpErrorCode } from "../utils/http.utils.js";
 
 const isProduction = env.APP_ENV === "prod" || env.APP_ENV === "production";
 
@@ -49,11 +50,13 @@ export function errorMiddleware(
     }
   }
 
+  const code = getHttpErrorCode(status);
+
   const response: ApiResponse<null> = {
     success: false,
     data: null,
     errorInfo: {
-      code: String(status),
+      code,
       message,
       details,
     },

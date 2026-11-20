@@ -1,4 +1,5 @@
 export interface ErrorInfo {
+  // error code, this is not http code
   code: string;
   message: string;
   details: ValidationError[];
