@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from "express";
 import { ZodError } from "zod";
 import { env } from "../config/env.js";
 import { HttpException } from "../exceptions/http.execption.js";
+import type { ApiResponse, ValidationError } from "../responses/base.response.js";
 
 const isProduction = env.APP_ENV === "prod" || env.APP_ENV === "production";
 
@@ -17,6 +18,7 @@ export function errorMiddleware(
 
   let status = 500;
   let message = "Internal Server Error";
+  let details: ValidationError[] = [];
 
   if (err instanceof HttpException) {
     status = err.status;
@@ -24,6 +26,15 @@ export function errorMiddleware(
   } else if (err instanceof ZodError) {
     status = 400;
     message = err.issues[0]?.message ?? "validation failed";
+
+    const messagesByField = new Map<string, string[]>();
+    for (const issue of err.issues) {
+      const field = issue.path.map(String).join(".");
+      const messages = messagesByField.get(field) ?? [];
+      messages.push(issue.message);
+      messagesByField.set(field, messages);
+    }
+    details = Array.from(messagesByField, ([field, messages]) => ({ field, messages }));
   } else if (err instanceof Error) {
     const type = "type" in err ? err.type : undefined;
 
@@ -38,12 +49,20 @@ export function errorMiddleware(
     }
   }
 
-  res.status(status).json({
+  const response: ApiResponse<null> = {
     success: false,
-    error: {
-      code: status,
+    data: null,
+    errorInfo: {
+      code: String(status),
       message,
-      ...(!isProduction && err instanceof Error && { stack: err.stack }),
+      details,
     },
-  });
+    timestamp: new Date().toISOString(),
+  };
+
+  if (!isProduction && err instanceof Error && err.stack !== undefined) {
+    response.stack = err.stack;
+  }
+
+  res.status(status).json(response);
 }
