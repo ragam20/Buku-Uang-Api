@@ -3,12 +3,14 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import { env } from "./config/env.js"
 import { initializeDatabase, pool } from "./db/index.js";
+import { errorMiddleware } from "./middlewares/error.middleware.js";
 
 const app = express();
 
 app.use(cookieParser());
+app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "300kb" }));
-app.use(cors({ origin: true, credentials: true }))
+app.use(errorMiddleware);
 
 
 // initdatabase
