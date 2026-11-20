@@ -1,0 +1,40 @@
+services:
+  api:
+    container_name: buku-uang-api-dev
+    build:
+      context: .
+    command: ["pnpm", "dev"]
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: dev
+      APP_PORT: 3000
+      DATABASE_URL: postgresql://buku_dev:buku_dev_pass@postgres:5432/buku_uang_dev_db
+
+  postgres:
+    image: postgres:18
+    container_name: bukuk-db-dev
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+    environment:
+      POSTGRES_USER: buku_dev
+      POSTGRES_PASSWORD: buku_dev_pass
+      POSTGRES_DB: buku_uang_dev_db
+      TZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - buku_dev_db_data:/var/lib/postgresql/18/data
+
+volumes:
+  buku_dev_db_data:
