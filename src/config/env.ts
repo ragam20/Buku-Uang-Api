@@ -7,6 +7,10 @@ const envSchema = z.object({
   APP_ENV: z.enum(["dev", "development", "prod", "production"]).default("dev"),
   APP_PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.url(),
+  JWT_SECRET: z.string(),
+  JWT_EXP: z.string(),
+  JWT_AUD: z.string(),
+  JWT_ISS: z.string(),
 })
 
 const parse = envSchema.safeParse(process.env)
