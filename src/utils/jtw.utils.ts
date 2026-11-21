@@ -6,7 +6,7 @@ const secret = new TextEncoder().encode(env.JWT_SECRET);
 
 interface TokenInput {
   uid: string;
-  email: string;
+  email: string | null;
 }
 
 export async function signToken(user: TokenInput) {
@@ -27,7 +27,7 @@ export async function verifyToken(token: string): Promise<AccessTokenPayload> {
 
   if (
     typeof payload.sub !== "string" ||
-    typeof payload.email !== "string"
+    (payload.email !== null && typeof payload.email !== "string")
   ) {
     throw new Error("Invalid token payload")
   }
