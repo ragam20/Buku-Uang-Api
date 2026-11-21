@@ -1,1 +1,1 @@
-export type { RegisterResponse } from "./auth.response.js"
+export type { AuthResponse, RegisterResponse } from "./auth.response.js"

@@ -16,4 +16,24 @@ export class AuthController {
       next(error);
     }
   };
+
+  loginByUsername = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const request = authRequest.loginByUsernameSchema.parse(req.body);
+      const login = await this.authService.loginByUsername(request);
+      res.status(200).json(successResponse(login));
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  loginByEmail = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const request = authRequest.loginByEmailSchema.parse(req.body);
+      const login = await this.authService.loginByEmail(request);
+      res.status(200).json(successResponse(login));
+    } catch (error) {
+      next(error);
+    }
+  };
 }

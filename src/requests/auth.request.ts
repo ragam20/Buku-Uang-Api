@@ -14,3 +14,21 @@ export const registerSchema = z.object({
   message: "Passwords do not match",
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
+
+const loginIdentifier = z.string().trim().min(1, "identifier can't be empty")
+  .refine((identifier) => !identifier.includes("\0"), "identifier must not contain null characters");
+const loginPassword = z.string().min(1, "password can't be empty")
+  .refine((password) => !truncates(password), "password must be at most 72 bytes");
+
+export const loginByUsernameSchema = z.object({
+  identifier: loginIdentifier.max(100, "username must be at most 100 characters"),
+  password: loginPassword,
+});
+
+export const loginByEmailSchema = z.object({
+  identifier: loginIdentifier.max(255, "email must be at most 255 characters")
+    .pipe(z.email("identifier must be a valid email address")),
+  password: loginPassword,
+});
+
+export type LoginInput = z.infer<typeof loginByUsernameSchema>;

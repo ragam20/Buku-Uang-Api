@@ -1,9 +1,12 @@
+import { and, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import type { NewUser, User } from "../types/user.types.js";
 import * as schema from "../db/schema/index.js"
 
 export interface IAuthRepository {
   register: (user: NewUser) => Promise<User>;
+  findByUsername: (username: string) => Promise<User | undefined>;
+  findByVerifiedEmail: (email: string) => Promise<User | undefined>;
 }
 
 export class AuthRepository implements IAuthRepository {
@@ -17,5 +20,24 @@ export class AuthRepository implements IAuthRepository {
     }
 
     return createdUser;
+  }
+
+  public async findByUsername(username: string): Promise<User | undefined> {
+    const [user] = await this.db.select().from(schema.user)
+      .where(sql`lower(${schema.user.username}) = lower(${username})`)
+      .limit(1);
+
+    return user;
+  }
+
+  public async findByVerifiedEmail(email: string): Promise<User | undefined> {
+    const [user] = await this.db.select().from(schema.user)
+      .where(and(
+        sql`lower(${schema.user.email}) = lower(${email})`,
+        isNotNull(schema.user.emailVerifiedAt),
+      ))
+      .limit(1);
+
+    return user;
   }
 }
