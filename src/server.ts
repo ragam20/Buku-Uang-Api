@@ -1,15 +1,50 @@
 import express from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
-import { env } from "./config/env.js"
-import { initializeDatabase, pool } from "./db/index.js";
+import { env } from "./config/env.js";
+import { db, initializeDatabase, pool } from "./db/index.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
+import * as repositories from "./repositories/index.js";
+import * as services from "./services/index.js";
+import * as controllers from "./controllers/index.js";
+import * as routes from "./routes/index.js";
 
 const app = express();
 
 app.use(cookieParser());
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "300kb" }));
+
+const userRepository = new repositories.UserRepository(db);
+const userService = new services.UserService(userRepository);
+const userController = new controllers.UserController(userService);
+const userRoute = new routes.UserRoute(userController);
+
+const accountRepository = new repositories.AccountRepository(db);
+const accountService = new services.AccountService(accountRepository);
+const accountController = new controllers.AccountController(accountService);
+const accountRoute = new routes.AccountRoute(accountController);
+
+const budgetRepository = new repositories.BudgetRepository(db);
+const budgetService = new services.BudgetService(budgetRepository);
+const budgetController = new controllers.BudgetController(budgetService);
+const budgetRoute = new routes.BudgetRoute(budgetController);
+
+const categoryRepository = new repositories.CategoryRepository(db);
+const categoryService = new services.CategoryService(categoryRepository);
+const categoryController = new controllers.CategoryController(categoryService);
+const categoryRoute = new routes.CategoryRoute(categoryController);
+
+const transactionRepository = new repositories.TransactionRepository(db);
+const transactionService = new services.TransactionService(transactionRepository);
+const transactionController = new controllers.TransactionController(transactionService);
+const transactionRoute = new routes.TransactionRoute(transactionController);
+
+app.use(userRoute.getPath(), userRoute.getRouter());
+app.use(accountRoute.getPath(), accountRoute.getRouter());
+app.use(budgetRoute.getPath(), budgetRoute.getRouter());
+app.use(categoryRoute.getPath(), categoryRoute.getRouter());
+app.use(transactionRoute.getPath(), transactionRoute.getRouter());
 app.use(errorMiddleware);
 
 
