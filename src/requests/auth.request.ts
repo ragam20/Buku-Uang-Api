@@ -30,5 +30,17 @@ export const loginByEmailSchema = z.object({
     .pipe(z.email("identifier must be a valid email address")),
   password: loginPassword,
 });
-
 export type LoginInput = z.infer<typeof loginByUsernameSchema>;
+
+const otpEmail = z.string().trim().toLowerCase()
+  .max(255, "email must be at most 255 characters")
+  .pipe(z.email("email must be a valid email address"));
+
+export const requestOtpSchema = z.object({ email: otpEmail });
+export const verifyOtpSchema = z.object({
+  id: z.uuid().transform((id) => id.toLowerCase()),
+  email: otpEmail,
+  code: z.string().regex(/^[0-9]{6}$/, "code must be a six-digit string"),
+});
+export type RequestOtpInput = z.infer<typeof requestOtpSchema>;
+export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;

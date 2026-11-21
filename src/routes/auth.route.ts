@@ -21,5 +21,7 @@ export class AuthRoute {
     this.router.post("/register", this.authController.register);
     this.router.post("/login/username", this.authController.loginByUsername);
     this.router.post("/login/email", this.authController.loginByEmail);
+    this.router.post("/request-otp", this.authController.requestOtp);
+    this.router.post("/verify-otp", this.authController.verifyOtp);
   }
 }

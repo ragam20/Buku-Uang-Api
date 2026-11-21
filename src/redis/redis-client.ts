@@ -39,17 +39,7 @@ export class RedisClient {
     if (ttlSeconds !== undefined) this.validateTtl(ttlSeconds);
     this.ensureReady();
 
-    let serialized: string | undefined;
-    try {
-      serialized = JSON.stringify(value);
-    } catch (error) {
-      throw new TypeError("Redis value must be JSON-serializable", { cause: error });
-    }
-
-    if (serialized === undefined) {
-      throw new TypeError("Redis value must be JSON-serializable");
-    }
-
+    const serialized = this.serialize(value);
     if (ttlSeconds === undefined) {
       await this.client.set(key, serialized);
       return;
@@ -58,6 +48,24 @@ export class RedisClient {
     await this.client.set(key, serialized, {
       expiration: { type: "EX", value: ttlSeconds },
     });
+  }
+
+  public async setIfAbsent<T>(key: string, value: T, expiresAtMs: number): Promise<boolean> {
+    this.validateKey(key);
+    this.ensureReady();
+
+    const result = await this.client.set(key, this.serialize(value), {
+      condition: "NX",
+      expiration: { type: "PXAT", value: expiresAtMs },
+    });
+    return result === "OK";
+  }
+
+  public async executeScript(script: string, key: string, args: string[]): Promise<unknown> {
+    this.validateKey(key);
+    this.ensureReady();
+
+    return this.client.eval(script, { keys: [key], arguments: args });
   }
 
   public async get<T = unknown>(key: string): Promise<T | null> {
@@ -95,6 +103,21 @@ export class RedisClient {
     this.ensureReady();
 
     return this.client.ttl(key);
+  }
+
+  private serialize(value: unknown): string {
+    let serialized: string | undefined;
+    try {
+      serialized = JSON.stringify(value);
+    } catch (error) {
+      throw new TypeError("Redis value must be JSON-serializable", { cause: error });
+    }
+
+    if (serialized === undefined) {
+      throw new TypeError("Redis value must be JSON-serializable");
+    }
+
+    return serialized;
   }
 
   private ensureReady(): void {

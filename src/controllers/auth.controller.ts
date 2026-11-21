@@ -36,4 +36,24 @@ export class AuthController {
       next(error);
     }
   };
+
+  requestOtp = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const request = authRequest.requestOtpSchema.parse(req.body);
+      const challenge = await this.authService.requestOtp(request);
+      res.status(201).json(successResponse(challenge));
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  verifyOtp = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const request = authRequest.verifyOtpSchema.parse(req.body);
+      const verification = await this.authService.verifyOtp(request);
+      res.status(200).json(successResponse(verification));
+    } catch (error) {
+      next(error);
+    }
+  };
 }

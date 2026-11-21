@@ -1,22 +1,31 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 import { compare, hash } from "bcryptjs";
+import { env } from "../config/env.js";
 import { HttpException } from "../exceptions/http.execption.js";
+import type { IAuthOtpRepository } from "../repositories/auth-otp.repository.js";
 import type { IAuthRepository } from "../repositories/auth.repository.js";
-import type { LoginInput, RegisterInput } from "../requests/index.js";
-import type { AuthResponse, RegisterResponse } from "../responses/index.js";
+import type { LoginInput, RegisterInput, RequestOtpInput, VerifyOtpInput } from "../requests/index.js";
+import type { AuthResponse, OtpChallengeResponse, RegisterResponse, VerifyOtpResponse } from "../responses/index.js";
 import type { User } from "../types/user.types.js";
 import { signToken } from "../utils/jtw.utils.js";
 
 const dummyPasswordHash = "$2b$12$moOQ5Cny77VlH.72GqWwC.wQSx3mxFRGPDtRbuMvH8XIa3VBiNHnS";
+const otpLifetimeMs = 5 * 60 * 1000;
+const otpHashKey = createHmac("sha256", env.JWT_SECRET).update("buku-uang:verify-email-otp:v1").digest();
 
 export interface IAuthService {
   register: (input: RegisterInput) => Promise<RegisterResponse>;
   loginByUsername: (input: LoginInput) => Promise<AuthResponse>;
   loginByEmail: (input: LoginInput) => Promise<AuthResponse>;
+  requestOtp: (input: RequestOtpInput) => Promise<OtpChallengeResponse>;
+  verifyOtp: (input: VerifyOtpInput) => Promise<VerifyOtpResponse>;
 }
 
 export class AuthService implements IAuthService {
-  constructor(private readonly authRepo: IAuthRepository) { }
+  constructor(
+    private readonly authRepo: IAuthRepository,
+    private readonly otpRepo: IAuthOtpRepository,
+  ) { }
 
   public async register(input: RegisterInput): Promise<RegisterResponse> {
     const passwordHash = await hash(input.password, 12);
@@ -42,6 +51,47 @@ export class AuthService implements IAuthService {
     return this.completeLogin(user, input.password);
   }
 
+  public async requestOtp({ email }: RequestOtpInput): Promise<OtpChallengeResponse> {
+    const id = randomUUID();
+    const code = randomInt(1_000_000).toString().padStart(6, "0");
+    const codeHash = hashOtp(id, email, code);
+    const expiresAt = Date.now() + otpLifetimeMs;
+
+    let created: boolean;
+    try {
+      created = await this.otpRepo.createChallenge({ id, email, codeHash, expiresAt });
+    } catch {
+      throw new HttpException(503, "OTP service is unavailable");
+    }
+    if (!created) {
+      throw new HttpException(429, "An OTP was already requested for this email. Try again after it expires.");
+    }
+
+    // TODO: Call the email service here to send the OTP to the requested address.
+    return { id, email, expiresAt };
+  }
+
+  public async verifyOtp({ id, email, code }: VerifyOtpInput): Promise<VerifyOtpResponse> {
+    const codeHash = hashOtp(id, email, code);
+    let result;
+    try {
+      result = await this.otpRepo.verifyChallenge(email, id, codeHash);
+    } catch {
+      throw new HttpException(503, "OTP service is unavailable");
+    }
+
+    switch (result) {
+      case "verified":
+        return { status: "verified" };
+      case "invalid":
+        throw new HttpException(400, "Invalid OTP code");
+      case "unavailable":
+        throw new HttpException(410, "OTP challenge is no longer available");
+      case "locked":
+        throw new HttpException(429, "Too many incorrect OTP attempts");
+    }
+  }
+
   private async completeLogin(user: User | undefined, password: string): Promise<AuthResponse> {
     const passwordMatches = await compare(password, user?.passwordHash || dummyPasswordHash);
 
@@ -52,6 +102,10 @@ export class AuthService implements IAuthService {
     const accessToken = await signToken({ uid: user.id, email: user.email });
     return toAuthResponse(user, accessToken);
   }
+}
+
+function hashOtp(id: string, email: string, code: string): string {
+  return createHmac("sha256", otpHashKey).update(JSON.stringify([id, email, code])).digest("hex");
 }
 
 function toAuthResponse(user: User, accessToken: string): AuthResponse {

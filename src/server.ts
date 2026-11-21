@@ -17,7 +17,8 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "300kb" }));
 
 const authRepository = new repositories.AuthRepository(db);
-const authService = new services.AuthService(authRepository);
+const authOtpRepository = new repositories.AuthOtpRepository(redisClient);
+const authService = new services.AuthService(authRepository, authOtpRepository);
 const authController = new controllers.AuthController(authService);
 const authRoute = new routes.AuthRoute(authController);
 
