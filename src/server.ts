@@ -15,6 +15,11 @@ app.use(cookieParser());
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "300kb" }));
 
+const authRepository = new repositories.AuthRepository(db);
+const authService = new services.AuthService(authRepository);
+const authController = new controllers.AuthController(authService);
+const authRoute = new routes.AuthRoute(authController);
+
 const userRepository = new repositories.UserRepository(db);
 const userService = new services.UserService(userRepository);
 const userController = new controllers.UserController(userService);
@@ -40,6 +45,7 @@ const transactionService = new services.TransactionService(transactionRepository
 const transactionController = new controllers.TransactionController(transactionService);
 const transactionRoute = new routes.TransactionRoute(transactionController);
 
+app.use(authRoute.getPath(), authRoute.getRouter());
 app.use(userRoute.getPath(), userRoute.getRouter());
 app.use(accountRoute.getPath(), accountRoute.getRouter());
 app.use(budgetRoute.getPath(), budgetRoute.getRouter());
