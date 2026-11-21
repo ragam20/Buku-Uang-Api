@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import { env } from "./config/env.js";
 import { db, initializeDatabase, pool } from "./db/index.js";
+import { redisClient } from "./redis/redis-client.js";
 import { errorMiddleware } from "./middlewares/error.middleware.js";
 import * as repositories from "./repositories/index.js";
 import * as services from "./services/index.js";
@@ -56,6 +57,7 @@ app.use(errorMiddleware);
 
 // initdatabase
 await initializeDatabase();
+redisClient.connect();
 
 // https://expressjs.com/en/advanced/healthcheck-graceful-shutdown
 const server = app.listen(env.APP_PORT)
@@ -79,9 +81,19 @@ function shutdown(signal: "SIGTERM" | "SIGINT") {
       process.exitCode = 1;
     }
 
-    void pool.end().catch((error: unknown) => {
-      console.error("Could not close PostgreSQL pool", error);
-      process.exitCode = 1;
+    void Promise.allSettled([
+      pool.end(),
+      redisClient.disconnect(),
+    ]).then(([postgresResult, redisResult]) => {
+      if (postgresResult.status === "rejected") {
+        console.error("Could not close PostgreSQL pool", postgresResult.reason);
+        process.exitCode = 1;
+      }
+
+      if (redisResult.status === "rejected") {
+        console.error("Could not close Redis client", redisResult.reason);
+        process.exitCode = 1;
+      }
     });
   });
 }

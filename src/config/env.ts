@@ -15,7 +15,10 @@ const envSchema = z.object({
   JWT_ISS: z.string(),
 
   REDIS_URL: z.url().default("redis://redis:6379"),
-  REDIS_TLS: z.boolean().default(false),
+  REDIS_TLS: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.stringbool().default(false),
+  ),
 })
 
 const parse = envSchema.safeParse(process.env)
