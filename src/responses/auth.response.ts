@@ -6,3 +6,13 @@ export type AuthResponse = {
 };
 
 export type RegisterResponse = AuthResponse;
+
+export type OtpChallengeResponse = {
+  id: string;
+  email: string;
+  expiresAt: number;
+};
+
+export type VerifyOtpResponse = {
+  status: "verified";
+};

@@ -9,6 +9,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       APP_ENV: dev
       APP_PORT: 3000
@@ -36,5 +38,20 @@ services:
     volumes:
       - buku_dev_db_data:/var/lib/postgresql/18/data
 
+  redis:
+    image: redis-7-alpine
+    container_name: buku_dev_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - buku_dev_redis_data:/data
+    healthcheck: 
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
+
 volumes:
   buku_dev_db_data:
+  buku_dev_redis_data:

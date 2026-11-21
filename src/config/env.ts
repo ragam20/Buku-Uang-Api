@@ -6,11 +6,19 @@ dotenv.config()
 const envSchema = z.object({
   APP_ENV: z.enum(["dev", "development", "prod", "production"]).default("dev"),
   APP_PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_URL: z.url(),
+
+  DATABASE_URL: z.url().default("postgresql://buku_dev:buku_dev_pass@postgres:5432/buku_uang_dev_db"),
+
   JWT_SECRET: z.string(),
   JWT_EXP: z.string(),
   JWT_AUD: z.string(),
   JWT_ISS: z.string(),
+
+  REDIS_URL: z.url().default("redis://redis:6379"),
+  REDIS_TLS: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.stringbool().default(false),
+  ),
 })
 
 const parse = envSchema.safeParse(process.env)
