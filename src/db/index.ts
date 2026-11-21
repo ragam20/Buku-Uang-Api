@@ -15,7 +15,7 @@ pool.on("error", (error) => {
 });
 
 export const db = drizzle({ client: pool, schema: schema });
-
+export type Database = typeof db;
 
 // Check database connection
 export async function initializeDatabase(): Promise<void> {

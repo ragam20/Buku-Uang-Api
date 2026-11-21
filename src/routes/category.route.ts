@@ -1,0 +1,21 @@
+import { Router } from "express";
+import type { CategoryController } from "../controllers/category.controller.js";
+
+export class CategoryRoute {
+  private path: string = "/categories";
+  private router: Router = Router();
+
+  constructor(private readonly categoryController: CategoryController) {
+    this.initializeRoute();
+  }
+
+  public getPath(): string {
+    return this.path;
+  }
+
+  public getRouter(): Router {
+    return this.router;
+  }
+
+  private initializeRoute() { }
+}
