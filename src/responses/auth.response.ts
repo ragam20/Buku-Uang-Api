@@ -1,6 +1,8 @@
 import type { UserResponse } from "./user.response.js";
 
-export type RegisterResponse = {
+export type AuthResponse = {
   user: UserResponse;
   accessToken: string;
 };
+
+export type RegisterResponse = AuthResponse;

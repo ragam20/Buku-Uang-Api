@@ -19,5 +19,7 @@ export class AuthRoute {
 
   private initRoute() {
     this.router.post("/register", this.authController.register);
+    this.router.post("/login/username", this.authController.loginByUsername);
+    this.router.post("/login/email", this.authController.loginByEmail);
   }
 }
