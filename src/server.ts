@@ -9,6 +9,7 @@ import * as repositories from "./repositories/index.js";
 import * as services from "./services/index.js";
 import * as controllers from "./controllers/index.js";
 import * as routes from "./routes/index.js";
+import { smtpTransport } from "./mail/mail-client.js";
 
 const app = express();
 
@@ -16,9 +17,12 @@ app.use(cookieParser());
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "300kb" }));
 
+// lib service
+const mailService = new services.MailService(smtpTransport);
+
 const authRepository = new repositories.AuthRepository(db);
 const authOtpRepository = new repositories.AuthOtpRepository(redisClient);
-const authService = new services.AuthService(authRepository, authOtpRepository);
+const authService = new services.AuthService(authRepository, authOtpRepository, mailService);
 const authController = new controllers.AuthController(authService);
 const authRoute = new routes.AuthRoute(authController);
 
