@@ -9,8 +9,11 @@ import type { AuthResponse, OtpChallengeResponse, RegisterResponse, VerifyOtpRes
 import type { User } from "../types/user.types.js";
 import { signToken } from "../utils/jtw.utils.js";
 
+// Reduces login timing differences when no password hash is available.
 const dummyPasswordHash = "$2b$12$moOQ5Cny77VlH.72GqWwC.wQSx3mxFRGPDtRbuMvH8XIa3VBiNHnS";
+// OTPs expire after five minutes.
 const otpLifetimeMs = 5 * 60 * 1000;
+// Derives an OTP-specific HMAC key from the JWT secret.
 const otpHashKey = createHmac("sha256", env.JWT_SECRET).update("buku-uang:verify-email-otp:v1").digest();
 
 export interface IAuthService {
