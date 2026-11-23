@@ -15,4 +15,5 @@ export type OtpChallengeResponse = {
 
 export type VerifyOtpResponse = {
   status: "verified";
+  emailVerificationToken: string;
 };

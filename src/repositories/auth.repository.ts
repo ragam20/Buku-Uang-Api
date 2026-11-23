@@ -12,7 +12,7 @@ export interface IAuthRepository {
 export class AuthRepository implements IAuthRepository {
   constructor(private readonly db: Database) { }
 
-  public async register(newUser: Omit<NewUser, "email" | "createdAt" | "updatedAt">): Promise<User> {
+  public async register(newUser: NewUser): Promise<User> {
     const [createdUser] = await this.db.insert(schema.user).values(newUser).returning();
 
     if (!createdUser) {

@@ -7,7 +7,7 @@ import type { IAuthRepository } from "../repositories/auth.repository.js";
 import type { LoginInput, RegisterInput, RequestOtpInput, VerifyOtpInput } from "../requests/index.js";
 import type { AuthResponse, OtpChallengeResponse, RegisterResponse, VerifyOtpResponse } from "../responses/index.js";
 import type { User } from "../types/user.types.js";
-import { signToken } from "../utils/jtw.utils.js";
+import { signEmailVerificationToken, signToken, verifyEmailVerificationToken } from "../utils/jtw.utils.js";
 import type { IMailService } from "./mail.service.js";
 
 // Reduces login timing differences when no password hash is available.
@@ -33,12 +33,28 @@ export class AuthService implements IAuthService {
   ) { }
 
   public async register(input: RegisterInput): Promise<RegisterResponse> {
+    const { email, emailVerificationToken } = input;
+    let emailVerifiedAt: Date | null = null;
+    if (email !== undefined || emailVerificationToken !== undefined) {
+      if (!email || !emailVerificationToken) {
+        throw new HttpException(400, "Email and email verification token are required together");
+      }
+      try {
+        emailVerifiedAt = await verifyEmailVerificationToken(emailVerificationToken, email);
+      } catch {
+        throw new HttpException(400, "Invalid or expired email verification token");
+      }
+    }
+
     const passwordHash = await hash(input.password, 12);
     const id = randomUUID();
-    const accessToken = await signToken({ uid: id, email: null });
+    const accessToken = await signToken({ uid: id, email: email ?? null });
     const user = await this.authRepo.register({
       id,
       firstName: input.firstName,
+      lastName: input.lastName ?? null,
+      email: email ?? null,
+      emailVerifiedAt,
       username: input.username,
       passwordHash,
     });
@@ -106,7 +122,7 @@ export class AuthService implements IAuthService {
 
     switch (result) {
       case "verified":
-        return { status: "verified" };
+        return { status: "verified", emailVerificationToken: await signEmailVerificationToken(email) };
       case "invalid":
         throw new HttpException(400, "Invalid OTP code");
       case "unavailable":
