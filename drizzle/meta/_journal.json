@@ -15,6 +15,13 @@
       "when": 1795429005236,
       "tag": "0001_category_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795433010456,
+      "tag": "0002_account_opening_balance",
+      "breakpoints": true
     }
   ]
 }

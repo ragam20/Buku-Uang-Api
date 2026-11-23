@@ -44,11 +44,11 @@ const constraintErrors = new Map<string, {
     fields: [],
     message: "This account already has a sign-in identity for this provider.",
   }],
-  ["23514:accounts:accounts_initial_balance_not_zero", {
+  ["23514:accounts:accounts_initial_balance_non_negative", {
     status: 422,
-    code: "ACCOUNT_INITIAL_BALANCE_NOT_POSITIVE",
-    fields: ["initialBalance"],
-    message: "Initial balance must be greater than zero.",
+    code: "ACCOUNT_INITIAL_BALANCE_NEGATIVE",
+    fields: ["balance"],
+    message: "Initial balance must be zero or greater.",
   }],
   ["23514:budgets:budget_limit_must_greater_than_zero", {
     status: 422,
