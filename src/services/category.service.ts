@@ -7,6 +7,7 @@ export interface ICategoryService {
   create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse>;
   list(userId: string): Promise<CategoryFolderResponse[]>;
   update(userId: string, id: string, input: UpdateCategoryInput): Promise<CategoryResponse>;
+  delete(userId: string, id: string): Promise<void>;
 }
 
 export class CategoryService implements ICategoryService {
@@ -67,6 +68,16 @@ export class CategoryService implements ICategoryService {
       ? undefined
       : await this.categoryRepo.findTypeName(updated.categoryTypeId));
     return toCategoryResponse(updated, updatedType);
+  }
+
+  public async delete(userId: string, id: string): Promise<void> {
+    const result = await this.categoryRepo.delete(userId, id);
+    if (result === "not-found") {
+      throw new HttpException(404, "Category not found");
+    }
+    if (result === "ownership-conflict") {
+      throw new HttpException(409, "Category has a conflicting relationship");
+    }
   }
 
   private async getTypeId(type: CategoryTypeName): Promise<string> {

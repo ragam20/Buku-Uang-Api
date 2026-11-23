@@ -9,6 +9,7 @@ type CategoryChanges = { name?: string | undefined; categoryTypeId?: string };
 type ListedCategory = Pick<Category, "id" | "name" | "parentId" | "categoryTypeId"> & {
   type: string | null;
 };
+type CategoryDeleteResult = "deleted" | "not-found" | "ownership-conflict";
 
 export interface ICategoryRepository {
   findTypeId(type: CategoryTypeName): Promise<string | undefined>;
@@ -17,6 +18,7 @@ export interface ICategoryRepository {
   findById(userId: string, id: string): Promise<Category | undefined>;
   findTypeName(id: string): Promise<string | undefined>;
   update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined>;
+  delete(userId: string, id: string): Promise<CategoryDeleteResult>;
 }
 
 export class CategoryRepository implements ICategoryRepository {
@@ -80,6 +82,33 @@ export class CategoryRepository implements ICategoryRepository {
     const [updated] = await this.db.update(category).set(changes)
       .where(activeCategory(userId, id)).returning();
     return updated;
+  }
+
+  public async delete(userId: string, id: string): Promise<CategoryDeleteResult> {
+    return this.db.transaction(async (tx) => {
+      // Child creation takes the same lock on its folder before inserting.
+      const [target] = await tx.select({ id: category.id })
+        .from(category).where(activeCategory(userId, id)).for("update");
+      if (!target) return "not-found";
+
+      // The foreign key cascade also follows legacy parent links across users.
+      const conflict = await tx.execute(sql`
+        WITH RECURSIVE subtree (id, user_id) AS (
+          SELECT ${category.id}, ${category.userId}
+          FROM ${category}
+          WHERE ${category.id} = ${target.id}
+          UNION
+          SELECT ${category.id}, ${category.userId}
+          FROM ${category}
+          INNER JOIN subtree ON ${category.parentId} = subtree.id
+        )
+        SELECT id FROM subtree WHERE user_id <> ${userId} LIMIT 1
+      `);
+      if (conflict.rows.length > 0) return "ownership-conflict";
+
+      await tx.delete(category).where(activeCategory(userId, target.id));
+      return "deleted";
+    });
   }
 }
 

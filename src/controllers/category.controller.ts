@@ -23,4 +23,10 @@ export class CategoryController {
     const updated = await this.categoryService.update(res.locals.userId, id, input);
     res.status(200).json(successResponse(updated));
   };
+
+  delete: RequestHandler = async (req, res) => {
+    const { id } = categoryIdSchema.parse(req.params);
+    await this.categoryService.delete(res.locals.userId, id);
+    res.status(200).json(successResponse(null));
+  };
 }
