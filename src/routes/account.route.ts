@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { AccountController } from "../controllers/account.controller.js";
+import { authenticate } from "../middlewares/auth.middleware.js";
 
 export class AccountRoute {
   private path: string = "/accounts";
@@ -17,5 +18,7 @@ export class AccountRoute {
     return this.router;
   }
 
-  private initializeRoute() { }
+  private initializeRoute() {
+    this.router.post("/", authenticate, this.accountController.create);
+  }
 }

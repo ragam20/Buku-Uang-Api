@@ -19,6 +19,6 @@ export const account = pgTable("accounts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 },
   (table) => [
-    check("accounts_initial_balance_not_zero", sql`${table.initialBalance} > 0`)
+    check("accounts_initial_balance_non_negative", sql`${table.initialBalance} >= 0`)
   ]
 );
