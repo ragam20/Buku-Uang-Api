@@ -6,6 +6,7 @@ import type { UserSettings } from "../types/user.types.js";
 export interface IUserService {
   getSettings(userId: string): Promise<UserSettings>;
   createSettings(userId: string, input: CreateUserSettingsInput): Promise<UserSettings>;
+  onboarding: (input: OnboardingInput) => Promise<void>;
 }
 
 export class UserService implements IUserService {
