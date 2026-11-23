@@ -1,10 +1,11 @@
 
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, currency } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
 
 type NewAccount = Pick<Account, "userId" | "name" | "initialBalance" | "currentBalance" | "currency_code">;
+type AccountWithCurrency = { account: Account; currency: AccountCurrency };
 
 const currencyFields = {
   id: currency.id,
@@ -12,10 +13,13 @@ const currencyFields = {
   symbol: currency.symbol,
   decimalPlaces: currency.decimalPlaces,
 };
+const accountWithCurrency = { account, currency: currencyFields };
 
 export interface IAccountRepository {
   findCurrency(code: string): Promise<AccountCurrency | undefined>;
   create(input: NewAccount): Promise<Account>;
+  list(userId: string): Promise<AccountWithCurrency[]>;
+  findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
 }
 
 export class AccountRepository implements IAccountRepository {
@@ -31,4 +35,26 @@ export class AccountRepository implements IAccountRepository {
     if (!created) throw new Error("Account insert returned no row");
     return created;
   }
+
+  public async list(userId: string): Promise<AccountWithCurrency[]> {
+    return this.db.select(accountWithCurrency).from(account)
+      .innerJoin(currency, eq(account.currency_code, currency.code))
+      .where(activeAccounts(userId))
+      .orderBy(desc(account.createdAt), desc(account.id));
+  }
+
+  public async findById(userId: string, id: string): Promise<AccountWithCurrency | undefined> {
+    const [row] = await this.db.select(accountWithCurrency).from(account)
+      .innerJoin(currency, eq(account.currency_code, currency.code))
+      .where(activeAccount(userId, id));
+    return row;
+  }
+}
+
+function activeAccounts(userId: string) {
+  return and(eq(account.userId, userId), isNull(account.deletedAt));
+}
+
+function activeAccount(userId: string, id: string) {
+  return and(eq(account.id, id), activeAccounts(userId));
 }

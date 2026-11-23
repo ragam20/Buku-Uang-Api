@@ -6,6 +6,8 @@ import type { Account, AccountCurrency, AccountResponse } from "../types/account
 
 export interface IAccountService {
   create(userId: string, input: CreateAccountInput): Promise<AccountResponse>;
+  list(userId: string): Promise<AccountResponse[]>;
+  findById(userId: string, id: string): Promise<AccountResponse>;
 }
 
 export class AccountService implements IAccountService {
@@ -23,6 +25,17 @@ export class AccountService implements IAccountService {
       currency_code: currencyCode,
     });
     return toAccountResponse(created, currency);
+  }
+
+  public async list(userId: string): Promise<AccountResponse[]> {
+    const accounts = await this.accountRepo.list(userId);
+    return accounts.map(({ account, currency }) => toAccountResponse(account, currency));
+  }
+
+  public async findById(userId: string, id: string): Promise<AccountResponse> {
+    const row = await this.accountRepo.findById(userId, id);
+    if (!row) throw new HttpException(404, "Account not found");
+    return toAccountResponse(row.account, row.currency);
   }
 }
 

@@ -13,3 +13,5 @@ export const createAccountSchema = z.strictObject({
 });
 
 export type CreateAccountInput = z.infer<typeof createAccountSchema>;
+
+export const accountIdSchema = z.object({ id: z.uuid() });
