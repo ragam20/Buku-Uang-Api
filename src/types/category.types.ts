@@ -11,3 +11,7 @@ export interface CategoryResponse {
   type?: CategoryTypeName;
 }
 
+export interface CategoryFolderResponse extends CategoryResponse {
+  children: CategoryResponse[];
+}
+

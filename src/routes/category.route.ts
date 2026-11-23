@@ -20,5 +20,6 @@ export class CategoryRoute {
 
   private initializeRoute() {
     this.router.post("/", authenticate, this.categoryController.create);
+    this.router.get("/", authenticate, this.categoryController.list);
   }
 }

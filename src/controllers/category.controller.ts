@@ -11,4 +11,9 @@ export class CategoryController {
     const created = await this.categoryService.create(res.locals.userId, input);
     res.status(201).json(successResponse(created));
   };
+
+  list: RequestHandler = async (_req, res) => {
+    const categories = await this.categoryService.list(res.locals.userId);
+    res.status(200).json(successResponse(categories));
+  };
 }

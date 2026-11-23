@@ -1,10 +1,11 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { ICategoryRepository } from "../repositories/category.repository.js";
 import type { CreateCategoryInput } from "../requests/category.request.js";
-import type { Category, CategoryResponse, CategoryTypeName } from "../types/category.types.js";
+import type { CategoryFolderResponse, CategoryResponse, CategoryTypeName } from "../types/category.types.js";
 
 export interface ICategoryService {
   create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse>;
+  list(userId: string): Promise<CategoryFolderResponse[]>;
 }
 
 export class CategoryService implements ICategoryService {
@@ -23,6 +24,26 @@ export class CategoryService implements ICategoryService {
     return toCategoryResponse(created, input.type);
   }
 
+  public async list(userId: string): Promise<CategoryFolderResponse[]> {
+    const categories = await this.categoryRepo.list(userId);
+    const folders = new Map<string, CategoryFolderResponse>();
+
+    for (const category of categories) {
+      if (category.parentId === null && category.categoryTypeId === null) {
+        folders.set(category.id, { ...toCategoryResponse(category), children: [] });
+      }
+    }
+
+    for (const category of categories) {
+      if (category.parentId === null) continue;
+
+      const child = toCategoryResponse(category, category.type);
+      if (child.type) folders.get(category.parentId)?.children.push(child);
+    }
+
+    return Array.from(folders.values());
+  }
+
   private async getTypeId(type: CategoryTypeName): Promise<string> {
     const id = await this.categoryRepo.findTypeId(type);
     if (!id) throw new HttpException(503, "Category type is unavailable");
@@ -30,6 +51,9 @@ export class CategoryService implements ICategoryService {
   }
 }
 
-function toCategoryResponse({ id, name, parentId }: Category, type?: CategoryTypeName): CategoryResponse {
-  return { id, name, parentId, ...(type === undefined ? {} : { type }) };
+function toCategoryResponse(
+  { id, name, parentId }: Pick<CategoryResponse, "id" | "name" | "parentId">,
+  type?: string | null,
+): CategoryResponse {
+  return { id, name, parentId, ...(type === "income" || type === "expense" ? { type } : {}) };
 }

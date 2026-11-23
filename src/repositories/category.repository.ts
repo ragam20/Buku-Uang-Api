@@ -5,10 +5,14 @@ import { category, categoryType } from "../db/schema/index.js";
 import type { Category, CategoryTypeName } from "../types/category.types.js";
 
 type NewCategory = Pick<Category, "name" | "userId" | "parentId" | "categoryTypeId">;
+type ListedCategory = Pick<Category, "id" | "name" | "parentId" | "categoryTypeId"> & {
+  type: string | null;
+};
 
 export interface ICategoryRepository {
   findTypeId(type: CategoryTypeName): Promise<string | undefined>;
   create(input: NewCategory): Promise<Category | undefined>;
+  list(userId: string): Promise<ListedCategory[]>;
 }
 
 export class CategoryRepository implements ICategoryRepository {
@@ -41,5 +45,19 @@ export class CategoryRepository implements ICategoryRepository {
       const [created] = await tx.insert(category).values(input).returning();
       return created;
     });
+  }
+
+  public async list(userId: string): Promise<ListedCategory[]> {
+    return this.db.select({
+      id: category.id,
+      name: category.name,
+      parentId: category.parentId,
+      categoryTypeId: category.categoryTypeId,
+      type: sql<string | null>`lower(${categoryType.name})`,
+    })
+      .from(category)
+      .leftJoin(categoryType, eq(category.categoryTypeId, categoryType.id))
+      .where(and(eq(category.userId, userId), isNull(category.deletedAt)))
+      .orderBy(asc(category.name), asc(category.id));
   }
 }
