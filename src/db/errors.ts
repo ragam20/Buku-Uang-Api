@@ -26,6 +26,18 @@ const constraintErrors = new Map<string, {
     fields: ["code"],
     message: "This currency code is already in use.",
   }],
+  ["23505:user_settings:user_settings_user_id_unique", {
+    status: 409,
+    code: "USER_SETTINGS_ALREADY_EXIST",
+    fields: [],
+    message: "User settings already exist.",
+  }],
+  ["23503:user_settings:user_settings_base_currency_currencies_code_fk", {
+    status: 400,
+    code: "UNSUPPORTED_CURRENCY_CODE",
+    fields: ["baseCurrency"],
+    message: "Unsupported currency code.",
+  }],
   ["23505:exchange_rates:exchange_rates_pair_idx", {
     status: 409,
     code: "EXCHANGE_RATE_PAIR_ALREADY_EXISTS",
