@@ -9,6 +9,7 @@ export interface IAccountService {
   list(userId: string): Promise<AccountResponse[]>;
   findById(userId: string, id: string): Promise<AccountResponse>;
   update(userId: string, id: string, input: UpdateAccountInput): Promise<AccountResponse>;
+  delete(userId: string, id: string): Promise<void>;
 }
 
 export class AccountService implements IAccountService {
@@ -43,6 +44,11 @@ export class AccountService implements IAccountService {
     const row = await this.accountRepo.update(userId, id, { name, currentBalance: balance });
     if (!row) throw new HttpException(404, "Account not found");
     return toAccountResponse(row.account, row.currency);
+  }
+
+  public async delete(userId: string, id: string): Promise<void> {
+    const deleted = await this.accountRepo.softDelete(userId, id);
+    if (!deleted) throw new HttpException(404, "Account not found");
   }
 }
 

@@ -29,4 +29,10 @@ export class AccountController {
     const account = await this.accountService.update(res.locals.userId, id, input);
     res.status(200).json(successResponse(account));
   };
+
+  delete: RequestHandler = async (req, res) => {
+    const { id } = accountIdSchema.parse(req.params);
+    await this.accountService.delete(res.locals.userId, id);
+    res.status(200).json(successResponse(null));
+  };
 }

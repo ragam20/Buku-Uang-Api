@@ -22,6 +22,7 @@ export interface IAccountRepository {
   list(userId: string): Promise<AccountWithCurrency[]>;
   findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
+  softDelete(userId: string, id: string): Promise<boolean>;
 }
 
 export class AccountRepository implements IAccountRepository {
@@ -57,6 +58,13 @@ export class AccountRepository implements IAccountRepository {
       .where(and(activeAccount(userId, id), eq(account.currency_code, currency.code)))
       .returning(accountWithCurrency);
     return row;
+  }
+
+  public async softDelete(userId: string, id: string): Promise<boolean> {
+    const [deleted] = await this.db.update(account).set({ deletedAt: new Date() })
+      .where(activeAccount(userId, id))
+      .returning({ id: account.id });
+    return deleted !== undefined;
   }
 }
 

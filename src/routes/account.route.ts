@@ -23,5 +23,6 @@ export class AccountRoute {
     this.router.get("/", authenticate, this.accountController.list);
     this.router.get("/:id", authenticate, this.accountController.findById);
     this.router.patch("/:id", authenticate, this.accountController.update);
+    this.router.delete("/:id", authenticate, this.accountController.delete);
   }
 }
