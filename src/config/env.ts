@@ -19,6 +19,22 @@ const envSchema = z.object({
     (value) => value === "" ? undefined : value,
     z.stringbool().default(false),
   ),
+
+  SMTP_PORT: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.coerce.number().int().min(1).max(65535).optional(),
+  ),
+  SMTP_HOST: z.string().trim().default(""),
+  SMTP_USER: z.string().trim().default(""),
+  SMTP_PASS: z.string().default(""),
+  SMTP_FROM: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.string().trim().pipe(z.email()).optional(),
+  ),
+  SMTP_TLS: z.preprocess(
+    (value) => value === "" ? undefined : value,
+    z.stringbool().default(false),
+  ),
 })
 
 const parse = envSchema.safeParse(process.env)

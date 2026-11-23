@@ -49,8 +49,17 @@ redis.call("SET", KEYS[1], cjson.encode(challenge), "KEEPTTL")
 return "invalid"
 `;
 
+const deleteChallengeScript = `
+local value = redis.call("GET", KEYS[1])
+if value and cjson.decode(value).id == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+`;
+
 export interface IAuthOtpRepository {
   createChallenge: (challenge: OtpChallenge) => Promise<boolean>;
+  deleteChallenge: (email: string, id: string) => Promise<void>;
   verifyChallenge: (email: string, id: string, codeHash: string) => Promise<OtpVerification>;
 }
 
@@ -59,6 +68,10 @@ export class AuthOtpRepository implements IAuthOtpRepository {
 
   public async createChallenge({ email, id, codeHash, expiresAt }: OtpChallenge): Promise<boolean> {
     return this.redis.setIfAbsent(challengeKey(email), { id, codeHash, attempts: 0 }, expiresAt);
+  }
+
+  public async deleteChallenge(email: string, id: string): Promise<void> {
+    await this.redis.executeScript(deleteChallengeScript, challengeKey(email), [id]);
   }
 
   public async verifyChallenge(email: string, id: string, codeHash: string): Promise<OtpVerification> {

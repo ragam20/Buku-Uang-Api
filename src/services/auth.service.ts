@@ -8,9 +8,13 @@ import type { LoginInput, RegisterInput, RequestOtpInput, VerifyOtpInput } from 
 import type { AuthResponse, OtpChallengeResponse, RegisterResponse, VerifyOtpResponse } from "../responses/index.js";
 import type { User } from "../types/user.types.js";
 import { signToken } from "../utils/jtw.utils.js";
+import type { IMailService } from "./mail.service.js";
 
+// Reduces login timing differences when no password hash is available.
 const dummyPasswordHash = "$2b$12$moOQ5Cny77VlH.72GqWwC.wQSx3mxFRGPDtRbuMvH8XIa3VBiNHnS";
+// OTPs expire after five minutes.
 const otpLifetimeMs = 5 * 60 * 1000;
+// Derives an OTP-specific HMAC key from the JWT secret.
 const otpHashKey = createHmac("sha256", env.JWT_SECRET).update("buku-uang:verify-email-otp:v1").digest();
 
 export interface IAuthService {
@@ -25,6 +29,7 @@ export class AuthService implements IAuthService {
   constructor(
     private readonly authRepo: IAuthRepository,
     private readonly otpRepo: IAuthOtpRepository,
+    private readonly mailService: IMailService,
   ) { }
 
   public async register(input: RegisterInput): Promise<RegisterResponse> {
@@ -67,8 +72,27 @@ export class AuthService implements IAuthService {
       throw new HttpException(429, "An OTP was already requested for this email. Try again after it expires.");
     }
 
-    // TODO: Call the email service here to send the OTP to the requested address.
-    return { id, email, expiresAt };
+    try {
+      if (Date.now() < expiresAt) {
+        await this.mailService.sendOtpEmail({
+          to: email,
+          code,
+          validForMinutes: otpLifetimeMs / 60_000,
+        });
+        if (Date.now() < expiresAt) {
+          return { id, email, expiresAt };
+        }
+      }
+    } catch {
+      // Release the challenge below so the caller can request another code.
+    }
+
+    try {
+      await this.otpRepo.deleteChallenge(email, id);
+    } catch {
+      // Redis will expire the challenge if cleanup fails.
+    }
+    throw new HttpException(503, "OTP could not be delivered");
   }
 
   public async verifyOtp({ id, email, code }: VerifyOtpInput): Promise<VerifyOtpResponse> {
