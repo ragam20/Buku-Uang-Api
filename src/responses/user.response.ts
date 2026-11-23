@@ -8,3 +8,15 @@ export type UserResponse = {
   createdAt: string;
   updatedAt: string;
 };
+
+export type UserSetting = {
+  id: string;
+  baseCurrency: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OnboardingResponse = {
+  user: UserResponse;
+  userSettings: UserSetting[];
+}

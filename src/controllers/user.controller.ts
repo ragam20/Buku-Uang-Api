@@ -1,8 +1,8 @@
-import type { RequestHandler } from "express";
-import { HttpException } from "../exceptions/http.execption.js";
-import { createUserSettingsSchema } from "../requests/user.request.js";
-import { successResponse } from "../responses/base.response.js";
+import type { Request, RequestHandler, Response } from "express";
 import type { IUserService } from "../services/user.service.js";
+import { successResponse } from "../responses/base.response.js";
+import { createUserSettingsSchema, onboardingSchema } from "../requests/user.request.js";
+import { HttpException } from "../exceptions/http.execption.js";
 
 export class UserController {
   constructor(private readonly userService: IUserService) { }
@@ -21,4 +21,10 @@ export class UserController {
   updateSettings: RequestHandler = () => {
     throw new HttpException(400, "No editable settings are available");
   };
+
+  onboarding: RequestHandler = async (req: Request, res: Response) => {
+    const request = onboardingSchema.parse(req.body);
+    const result = await this.userService.onboarding(res.locals.userId, request);
+    res.status(201).json(successResponse(result));
+  }
 }
