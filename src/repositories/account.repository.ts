@@ -6,6 +6,7 @@ import type { Account, AccountCurrency } from "../types/account.types.js";
 
 type NewAccount = Pick<Account, "userId" | "name" | "initialBalance" | "currentBalance" | "currency_code">;
 type AccountWithCurrency = { account: Account; currency: AccountCurrency };
+type AccountChanges = { name?: string | undefined; currentBalance?: string | undefined };
 
 const currencyFields = {
   id: currency.id,
@@ -20,6 +21,7 @@ export interface IAccountRepository {
   create(input: NewAccount): Promise<Account>;
   list(userId: string): Promise<AccountWithCurrency[]>;
   findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
+  update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
 }
 
 export class AccountRepository implements IAccountRepository {
@@ -47,6 +49,13 @@ export class AccountRepository implements IAccountRepository {
     const [row] = await this.db.select(accountWithCurrency).from(account)
       .innerJoin(currency, eq(account.currency_code, currency.code))
       .where(activeAccount(userId, id));
+    return row;
+  }
+
+  public async update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined> {
+    const [row] = await this.db.update(account).set(changes).from(currency)
+      .where(and(activeAccount(userId, id), eq(account.currency_code, currency.code)))
+      .returning(accountWithCurrency);
     return row;
   }
 }

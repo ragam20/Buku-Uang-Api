@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { accountIdSchema, createAccountSchema } from "../requests/account.request.js";
+import { accountIdSchema, createAccountSchema, updateAccountSchema } from "../requests/account.request.js";
 import { successResponse } from "../responses/base.response.js";
 import type { IAccountService } from "../services/account.service.js";
 
@@ -20,6 +20,13 @@ export class AccountController {
   findById: RequestHandler = async (req, res) => {
     const { id } = accountIdSchema.parse(req.params);
     const account = await this.accountService.findById(res.locals.userId, id);
+    res.status(200).json(successResponse(account));
+  };
+
+  update: RequestHandler = async (req, res) => {
+    const { id } = accountIdSchema.parse(req.params);
+    const input = updateAccountSchema.parse(req.body);
+    const account = await this.accountService.update(res.locals.userId, id, input);
     res.status(200).json(successResponse(account));
   };
 }

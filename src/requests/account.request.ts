@@ -15,3 +15,12 @@ export const createAccountSchema = z.strictObject({
 export type CreateAccountInput = z.infer<typeof createAccountSchema>;
 
 export const accountIdSchema = z.object({ id: z.uuid() });
+
+export const updateAccountSchema = z.strictObject({
+  name: accountName.optional(),
+  balance: accountBalance.optional(),
+}).refine(({ name, balance }) => name !== undefined || balance !== undefined, {
+  message: "Provide a name or balance",
+});
+
+export type UpdateAccountInput = z.infer<typeof updateAccountSchema>;
