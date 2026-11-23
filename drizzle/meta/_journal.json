@@ -8,6 +8,13 @@
       "when": 1795173629166,
       "tag": "0000_redundant_raider",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795429005236,
+      "tag": "0001_category_folders",
+      "breakpoints": true
     }
   ]
 }

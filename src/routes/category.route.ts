@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { CategoryController } from "../controllers/category.controller.js";
+import { authenticate } from "../middlewares/auth.middleware.js";
 
 export class CategoryRoute {
   private path: string = "/categories";
@@ -17,5 +18,7 @@ export class CategoryRoute {
     return this.router;
   }
 
-  private initializeRoute() { }
+  private initializeRoute() {
+    this.router.post("/", authenticate, this.categoryController.create);
+  }
 }
