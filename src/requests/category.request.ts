@@ -19,3 +19,14 @@ export const createCategorySchema = z.strictObject({
 });
 
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
+
+export const categoryIdSchema = z.object({ id: z.uuid() });
+
+export const updateCategorySchema = z.strictObject({
+  name: categoryName.optional(),
+  type: categoryTypeName.optional(),
+}).refine(({ name, type }) => name !== undefined || type !== undefined, {
+  message: "Provide a name or category type",
+});
+
+export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;

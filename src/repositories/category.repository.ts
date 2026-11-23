@@ -5,6 +5,7 @@ import { category, categoryType } from "../db/schema/index.js";
 import type { Category, CategoryTypeName } from "../types/category.types.js";
 
 type NewCategory = Pick<Category, "name" | "userId" | "parentId" | "categoryTypeId">;
+type CategoryChanges = { name?: string | undefined; categoryTypeId?: string };
 type ListedCategory = Pick<Category, "id" | "name" | "parentId" | "categoryTypeId"> & {
   type: string | null;
 };
@@ -13,6 +14,9 @@ export interface ICategoryRepository {
   findTypeId(type: CategoryTypeName): Promise<string | undefined>;
   create(input: NewCategory): Promise<Category | undefined>;
   list(userId: string): Promise<ListedCategory[]>;
+  findById(userId: string, id: string): Promise<Category | undefined>;
+  findTypeName(id: string): Promise<string | undefined>;
+  update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined>;
 }
 
 export class CategoryRepository implements ICategoryRepository {
@@ -60,4 +64,25 @@ export class CategoryRepository implements ICategoryRepository {
       .where(and(eq(category.userId, userId), isNull(category.deletedAt)))
       .orderBy(asc(category.name), asc(category.id));
   }
+
+  public async findById(userId: string, id: string): Promise<Category | undefined> {
+    const [row] = await this.db.select().from(category).where(activeCategory(userId, id));
+    return row;
+  }
+
+  public async findTypeName(id: string): Promise<string | undefined> {
+    const [row] = await this.db.select({ name: sql<string>`lower(${categoryType.name})` })
+      .from(categoryType).where(eq(categoryType.id, id));
+    return row?.name;
+  }
+
+  public async update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined> {
+    const [updated] = await this.db.update(category).set(changes)
+      .where(activeCategory(userId, id)).returning();
+    return updated;
+  }
+}
+
+function activeCategory(userId: string, id: string) {
+  return and(eq(category.id, id), eq(category.userId, userId), isNull(category.deletedAt));
 }
