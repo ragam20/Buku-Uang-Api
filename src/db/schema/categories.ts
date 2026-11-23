@@ -7,7 +7,7 @@ export const category = pgTable("categories", {
   name: varchar("name").notNull(),
 
   parentId: uuid("parent_id").references((): AnyPgColumn => category.id, { onDelete: "cascade" }),
-  categoryTypeId: uuid("category_type_id").notNull().references(() => categoryType.id, { onDelete: "cascade" }),
+  categoryTypeId: uuid("category_type_id").references(() => categoryType.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
 
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
