@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { AuthController } from "../controllers/auth.controller.js";
+import { noStore } from "../middlewares/nostore.middleware.js"
 
 export class AuthRoute {
   private readonly path = "/api/auth";
@@ -18,6 +19,8 @@ export class AuthRoute {
   }
 
   private initRoute() {
+    this.router.use(noStore)
+
     this.router.post("/register", this.authController.register);
     this.router.post("/login/username", this.authController.loginByUsername);
     this.router.post("/login/email", this.authController.loginByEmail);

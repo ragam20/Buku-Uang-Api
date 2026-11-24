@@ -5,12 +5,13 @@ import { HttpException } from "../exceptions/http.execption.js";
 import type { IAuthOtpRepository } from "../repositories/auth-otp.repository.js";
 import type { IAuthRepository } from "../repositories/auth.repository.js";
 import type { LoginInput, RegisterInput, RequestOtpInput, VerifyOtpInput } from "../requests/index.js";
-import type { AuthResponse, OtpChallengeResponse, RegisterResponse, VerifyOtpResponse } from "../responses/index.js";
+import type { OtpChallengeResponse, VerifyOtpResponse } from "../responses/index.js";
 import type { User } from "../types/user.types.js";
 import { signToken, hashRefreshToken, generateRefreshToken } from "../utils/token.utils.js";
 import type { IMailService } from "./mail.service.js";
 import type { ISessionRepository } from "../repositories/user_session.repository.js";
 import type { RefreshTokenResult } from "../types/user-session.types.js";
+import type { LoginResult } from "../types/auth.types.js";
 
 // Reduces login timing differences when no password hash is available.
 const dummyPasswordHash = "$2b$12$moOQ5Cny77VlH.72GqWwC.wQSx3mxFRGPDtRbuMvH8XIa3VBiNHnS";
@@ -22,9 +23,9 @@ const otpHashKey = createHmac("sha256", env.JWT_SECRET).update("buku-uang:verify
 const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface IAuthService {
-  register: (input: RegisterInput) => Promise<RegisterResponse>;
-  loginByUsername: (input: LoginInput) => Promise<AuthResponse>;
-  loginByEmail: (input: LoginInput) => Promise<AuthResponse>;
+  register: (input: RegisterInput) => Promise<LoginResult>;
+  loginByUsername: (input: LoginInput) => Promise<LoginResult>;
+  loginByEmail: (input: LoginInput) => Promise<LoginResult>;
   requestOtp: (input: RequestOtpInput) => Promise<OtpChallengeResponse>;
   verifyOtp: (input: VerifyOtpInput) => Promise<VerifyOtpResponse>;
   refreshToken: (token: string) => Promise<RefreshTokenResult>;
@@ -86,7 +87,7 @@ export class AuthService implements IAuthService {
     await this.sessionRepo.revoke(hashRefreshToken(token));
   }
 
-  public async register(input: RegisterInput): Promise<RegisterResponse> {
+  public async register(input: RegisterInput): Promise<LoginResult> {
     const passwordHash = await hash(input.password, 12);
     const id = randomUUID();
     const accessToken = await signToken({ uid: id, email: null });
@@ -97,15 +98,24 @@ export class AuthService implements IAuthService {
       passwordHash,
     });
 
-    return toAuthResponse(user, accessToken);
+    const refToken = generateRefreshToken();
+    const tokenHash = hashRefreshToken(refToken);
+
+    const session = await this.sessionRepo.create({
+      userId: user.id,
+      tokenHash: tokenHash,
+      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL),
+    })
+
+    return this.toLoginResult(user, accessToken, refToken, session.expiresAt);
   }
 
-  public async loginByUsername(input: LoginInput): Promise<AuthResponse> {
+  public async loginByUsername(input: LoginInput): Promise<LoginResult> {
     const user = await this.authRepo.findByUsername(input.identifier);
     return this.completeLogin(user, input.password);
   }
 
-  public async loginByEmail(input: LoginInput): Promise<AuthResponse> {
+  public async loginByEmail(input: LoginInput): Promise<LoginResult> {
     const user = await this.authRepo.findByVerifiedEmail(input.identifier);
     return this.completeLogin(user, input.password);
   }
@@ -170,7 +180,7 @@ export class AuthService implements IAuthService {
     }
   }
 
-  private async completeLogin(user: User | undefined, password: string): Promise<AuthResponse> {
+  private async completeLogin(user: User | undefined, password: string): Promise<LoginResult> {
     const passwordMatches = await compare(password, user?.passwordHash || dummyPasswordHash);
 
     if (!user?.passwordHash || !passwordMatches) {
@@ -178,26 +188,40 @@ export class AuthService implements IAuthService {
     }
 
     const accessToken = await signToken({ uid: user.id, email: user.email });
-    return toAuthResponse(user, accessToken);
+
+    const refToken = generateRefreshToken();
+    const tokenHash = hashRefreshToken(refToken);
+
+    const session = await this.sessionRepo.create({
+      userId: user.id,
+      tokenHash: tokenHash,
+      expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL),
+    })
+
+    return this.toLoginResult(user, accessToken, refToken, session.expiresAt);
+  }
+
+  private toLoginResult(user: User, accessToken: string, refToken: string, expiresAt: Date): LoginResult {
+    return {
+      user: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        username: user.username,
+        email: user.email,
+        emailVerifiedAt: user.emailVerifiedAt,
+        imgUrl: user.imgUrl,
+        onboardingCompletedAt: user.onboardingCompletedAt,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      },
+      accessToken: accessToken,
+      refreshToken: refToken,
+      expiresAt: expiresAt,
+    };
   }
 }
 
 function hashOtp(id: string, email: string, code: string): string {
   return createHmac("sha256", otpHashKey).update(JSON.stringify([id, email, code])).digest("hex");
-}
-
-function toAuthResponse(user: User, accessToken: string): AuthResponse {
-  return {
-    user: {
-      id: user.id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null,
-      imgUrl: user.imgUrl,
-      createdAt: user.createdAt.toISOString(),
-      updatedAt: user.updatedAt.toISOString(),
-    },
-    accessToken,
-  };
 }
