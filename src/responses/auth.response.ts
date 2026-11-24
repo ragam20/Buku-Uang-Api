@@ -16,3 +16,7 @@ export type OtpChallengeResponse = {
 export type VerifyOtpResponse = {
   status: "verified";
 };
+
+export type RefreshTokenResponse = {
+  accessToken: string;
+}

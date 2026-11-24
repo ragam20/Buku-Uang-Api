@@ -2,16 +2,46 @@ import type { NextFunction, Request, Response } from "express";
 import type { IAuthService } from "../services/auth.service.js";
 import * as authRequest from "../requests/index.js";
 import { successResponse } from "../responses/base.response.js";
+import { isDev } from "../utils/app.utils.js";
+import { HttpException } from "../exceptions/http.execption.js";
+import type { AuthResponse, RefreshTokenResponse } from "../responses/auth.response.js";
+import type { LoginResult } from "../types/auth.types.js";
 
 export class AuthController {
+  REFRESH_TOKEN = "refresh_token";
+  REFRESH_TOKEN_PATH = "/api/auth";
+
   constructor(private readonly authService: IAuthService) { }
+
+  refreshToken = async (req: Request, res: Response) => {
+    const refToken = this.getRefreshToken(req);
+
+    const result = await this.authService.refreshToken(refToken);
+
+    this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
+
+    res.status(200).json(successResponse({ accessToken: result.accessToken } as RefreshTokenResponse))
+  };
+
+  revokeSession = async (req: Request, res: Response) => {
+    const refToken = this.getRefreshToken(req);
+
+    await this.authService.revokeToken(refToken);
+
+    this.removeTokenFromCookies(res);
+
+    res.status(200).json(successResponse(true))
+  };
 
   register = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const request = authRequest.registerSchema.parse(req.body);
 
-      const registration = await this.authService.register(request);
-      res.status(201).json(successResponse(registration));
+      const result = await this.authService.register(request);
+
+      this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
+
+      res.status(201).json(successResponse(this.toAuthResponse(result)));
     } catch (error) {
       next(error);
     }
@@ -20,8 +50,11 @@ export class AuthController {
   loginByUsername = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const request = authRequest.loginByUsernameSchema.parse(req.body);
-      const login = await this.authService.loginByUsername(request);
-      res.status(200).json(successResponse(login));
+      const result = await this.authService.loginByUsername(request);
+
+      this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
+
+      res.status(200).json(successResponse(this.toAuthResponse(result)));
     } catch (error) {
       next(error);
     }
@@ -30,8 +63,11 @@ export class AuthController {
   loginByEmail = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const request = authRequest.loginByEmailSchema.parse(req.body);
-      const login = await this.authService.loginByEmail(request);
-      res.status(200).json(successResponse(login));
+      const result = await this.authService.loginByEmail(request);
+
+      this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
+
+      res.status(200).json(successResponse(this.toAuthResponse(result)));
     } catch (error) {
       next(error);
     }
@@ -56,4 +92,52 @@ export class AuthController {
       next(error);
     }
   };
+
+  private removeTokenFromCookies(res: Response) {
+    res.clearCookie(this.REFRESH_TOKEN, {
+      httpOnly: true,
+      secure: !isDev(),
+      sameSite: "lax",
+      path: this.REFRESH_TOKEN_PATH,
+    })
+  }
+
+  private addTokenToCookies(res: Response, refToken: string, expiresAt: Date) {
+    res.cookie(this.REFRESH_TOKEN, refToken, {
+      httpOnly: true,
+      secure: !isDev(),
+      sameSite: "lax",
+      expires: expiresAt,
+      path: this.REFRESH_TOKEN_PATH,
+    })
+  }
+
+  private getRefreshToken(req: Request): string {
+    const token = req.cookies[this.REFRESH_TOKEN];
+
+    if (typeof token !== "string" || !token) {
+      throw new HttpException(401, "Refresh token is required");
+    }
+
+    return token;
+  }
+
+
+  private toAuthResponse(result: LoginResult): AuthResponse {
+    return {
+      user: {
+        id: result.user.id,
+        firstName: result.user.firstName,
+        lastName: result.user.lastName,
+        username: result.user.username,
+        email: result.user.email,
+        emailVerifiedAt: result.user.emailVerifiedAt?.toISOString() ?? null,
+        imgUrl: result.user.imgUrl,
+        onboardingAt: result.user.onboardingCompletedAt?.toISOString() ?? null,
+        createdAt: result.user.createdAt.toISOString(),
+        updatedAt: result.user.updatedAt.toISOString(),
+      },
+      accessToken: result.accessToken,
+    };
+  }
 }

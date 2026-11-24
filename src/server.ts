@@ -20,9 +20,11 @@ app.use(express.json({ limit: "300kb" }));
 // lib service
 const mailService = new services.MailService(smtpTransport);
 
+const sessionRepository = new repositories.SessionRepository(db);
+
 const authRepository = new repositories.AuthRepository(db);
 const authOtpRepository = new repositories.AuthOtpRepository(redisClient);
-const authService = new services.AuthService(authRepository, authOtpRepository, mailService);
+const authService = new services.AuthService(authRepository, authOtpRepository, sessionRepository, mailService);
 const authController = new controllers.AuthController(authService);
 const authRoute = new routes.AuthRoute(authController);
 

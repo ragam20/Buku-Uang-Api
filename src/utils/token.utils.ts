@@ -1,6 +1,7 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { env } from '../config/env.js';
 import type { AccessTokenPayload } from '../types/auth.types.js';
+import { randomBytes, createHash } from 'node:crypto';
 
 const secret = new TextEncoder().encode(env.JWT_SECRET);
 
@@ -33,4 +34,12 @@ export async function verifyToken(token: string): Promise<AccessTokenPayload> {
   }
 
   return payload as AccessTokenPayload;
+}
+
+export function generateRefreshToken(): string {
+  return randomBytes(32).toString("hex");
+}
+
+export function hashRefreshToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
