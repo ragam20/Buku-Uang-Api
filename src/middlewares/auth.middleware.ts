@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { verifyToken } from "../utils/jtw.utils.js";
+import { verifyToken } from "../utils/token.utils.js";
 
 export const authenticate: RequestHandler = async (req, res, next) => {
   const token = req.headers.authorization?.split(" ")[1];
