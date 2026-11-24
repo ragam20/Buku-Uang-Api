@@ -7,8 +7,10 @@ import type { IAuthRepository } from "../repositories/auth.repository.js";
 import type { LoginInput, RegisterInput, RequestOtpInput, VerifyOtpInput } from "../requests/index.js";
 import type { AuthResponse, OtpChallengeResponse, RegisterResponse, VerifyOtpResponse } from "../responses/index.js";
 import type { User } from "../types/user.types.js";
-import { signToken } from "../utils/jtw.utils.js";
+import { signToken, hashRefreshToken, generateRefreshToken } from "../utils/token.utils.js";
 import type { IMailService } from "./mail.service.js";
+import type { ISessionRepository } from "../repositories/user_session.repository.js";
+import type { RefreshTokenResult } from "../types/user-session.types.js";
 
 // Reduces login timing differences when no password hash is available.
 const dummyPasswordHash = "$2b$12$moOQ5Cny77VlH.72GqWwC.wQSx3mxFRGPDtRbuMvH8XIa3VBiNHnS";
@@ -17,20 +19,72 @@ const otpLifetimeMs = 5 * 60 * 1000;
 // Derives an OTP-specific HMAC key from the JWT secret.
 const otpHashKey = createHmac("sha256", env.JWT_SECRET).update("buku-uang:verify-email-otp:v1").digest();
 
+const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
+
 export interface IAuthService {
   register: (input: RegisterInput) => Promise<RegisterResponse>;
   loginByUsername: (input: LoginInput) => Promise<AuthResponse>;
   loginByEmail: (input: LoginInput) => Promise<AuthResponse>;
   requestOtp: (input: RequestOtpInput) => Promise<OtpChallengeResponse>;
   verifyOtp: (input: VerifyOtpInput) => Promise<VerifyOtpResponse>;
+  refreshToken: (token: string) => Promise<RefreshTokenResult>;
+  revokeToken: (token: string) => Promise<void>;
 }
 
 export class AuthService implements IAuthService {
   constructor(
     private readonly authRepo: IAuthRepository,
     private readonly otpRepo: IAuthOtpRepository,
+    private readonly sessionRepo: ISessionRepository,
     private readonly mailService: IMailService,
   ) { }
+
+  public async refreshToken(token: string): Promise<RefreshTokenResult> {
+    const tokenHash = hashRefreshToken(token);
+
+    const oldSession = await this.sessionRepo.findByTokenHash(tokenHash);
+    if (!oldSession) {
+      throw new HttpException(401, "Token not found");
+    }
+
+    if (
+      !oldSession ||
+      oldSession.revokedAt ||
+      oldSession.expiresAt <= new Date()
+    ) {
+      throw new HttpException(401, "Invalid refresh token");
+    }
+
+    const user = await this.authRepo.findUserByUserId(oldSession.userId)
+    if (!user) {
+      throw new HttpException(401, "Invalid refresh token");
+    }
+
+    const accessToken = await signToken({ uid: user.id, email: user.email })
+
+    const refToken = generateRefreshToken();
+    const newTokenHash = hashRefreshToken(refToken);
+
+    // sliding expiration
+    const expiresAt = new Date(
+      Date.now() + REFRESH_TOKEN_TTL,
+    )
+
+    const newSession = await this.sessionRepo.rotate(tokenHash, newTokenHash, expiresAt);
+    if (!newSession) {
+      throw new HttpException(401, "Invalid refresh token");
+    }
+
+    return {
+      accessToken: accessToken,
+      refreshToken: refToken,
+      expiresAt: newSession.expiresAt,
+    }
+  }
+
+  public async revokeToken(token: string): Promise<void> {
+    await this.sessionRepo.revoke(hashRefreshToken(token));
+  }
 
   public async register(input: RegisterInput): Promise<RegisterResponse> {
     const passwordHash = await hash(input.password, 12);

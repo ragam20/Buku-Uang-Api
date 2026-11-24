@@ -2,9 +2,35 @@ import type { NextFunction, Request, Response } from "express";
 import type { IAuthService } from "../services/auth.service.js";
 import * as authRequest from "../requests/index.js";
 import { successResponse } from "../responses/base.response.js";
+import { isDev } from "../utils/app.utils.js";
+import { HttpException } from "../exceptions/http.execption.js";
+import type { RefreshTokenResponse } from "../responses/auth.response.js";
 
 export class AuthController {
+  REFRESH_TOKEN = "refresh_token";
+  REFRESH_TOKEN_PATH = "/api/auth";
+
   constructor(private readonly authService: IAuthService) { }
+
+  refreshToken = async (req: Request, res: Response) => {
+    const refToken = this.getRefreshToken(req);
+
+    const result = await this.authService.refreshToken(refToken);
+
+    this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
+
+    res.status(200).json(successResponse({ accessToken: result.accessToken } as RefreshTokenResponse))
+  };
+
+  revokeSession = async (req: Request, res: Response) => {
+    const refToken = this.getRefreshToken(req);
+
+    await this.authService.revokeToken(refToken);
+
+    this.removeTokenFromCookies(res);
+
+    res.status(200).json(successResponse(true))
+  };
 
   register = async (req: Request, res: Response, next: NextFunction) => {
     try {
@@ -56,4 +82,33 @@ export class AuthController {
       next(error);
     }
   };
+
+  private removeTokenFromCookies(res: Response) {
+    res.clearCookie(this.REFRESH_TOKEN, {
+      httpOnly: true,
+      secure: !isDev(),
+      sameSite: "lax",
+      path: this.REFRESH_TOKEN_PATH,
+    })
+  }
+
+  private addTokenToCookies(res: Response, refToken: string, expiresAt: Date) {
+    res.cookie(this.REFRESH_TOKEN, refToken, {
+      httpOnly: true,
+      secure: !isDev(),
+      sameSite: "lax",
+      expires: expiresAt,
+      path: this.REFRESH_TOKEN_PATH,
+    })
+  }
+
+  private getRefreshToken(req: Request): string {
+    const token = req.cookies[this.REFRESH_TOKEN];
+
+    if (typeof token !== "string" || !token) {
+      throw new HttpException(401, "Refresh token is required");
+    }
+
+    return token;
+  }
 }

@@ -11,3 +11,4 @@ export { categoryType } from "./category_types.js";
 export { budget } from "./budgets.js";
 export { currency } from "./currencies.js";
 export { exchangeRate } from "./exchange_rates.js"
+export { userSesssion } from "./user_sessions.js";

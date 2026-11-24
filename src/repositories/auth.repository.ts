@@ -1,4 +1,4 @@
-import { and, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import type { NewUser, User } from "../types/user.types.js";
 import * as schema from "../db/schema/index.js"
@@ -7,10 +7,16 @@ export interface IAuthRepository {
   register: (user: NewUser) => Promise<User>;
   findByUsername: (username: string) => Promise<User | undefined>;
   findByVerifiedEmail: (email: string) => Promise<User | undefined>;
+  findUserByUserId: (id: string) => Promise<User | undefined>;
 }
 
 export class AuthRepository implements IAuthRepository {
   constructor(private readonly db: Database) { }
+
+  public async findUserByUserId(id: string): Promise<User | undefined> {
+    const [result] = await this.db.select().from(schema.user).where(eq(schema.user.id, id)).limit(1);
+    return result;
+  }
 
   public async register(newUser: Omit<NewUser, "email" | "createdAt" | "updatedAt">): Promise<User> {
     const [createdUser] = await this.db.insert(schema.user).values(newUser).returning();

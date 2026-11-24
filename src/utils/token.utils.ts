@@ -4,7 +4,6 @@ import type { AccessTokenPayload } from '../types/auth.types.js';
 import { randomBytes, createHash } from 'node:crypto';
 
 const secret = new TextEncoder().encode(env.JWT_SECRET);
-export const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000; // 15 days
 
 interface TokenInput {
   uid: string;
