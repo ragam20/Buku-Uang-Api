@@ -55,6 +55,7 @@ const transactionRoute = new routes.TransactionRoute(transactionController);
 
 app.use(authRoute.getPath(), authRoute.getRouter());
 app.use(userRoute.getPath(), userRoute.getRouter());
+app.use(userRoute.getApiPath(), userRoute.getApiRouter());
 app.use(accountRoute.getPath(), accountRoute.getRouter());
 app.use(budgetRoute.getPath(), budgetRoute.getRouter());
 app.use(categoryRoute.getPath(), categoryRoute.getRouter());
