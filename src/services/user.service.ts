@@ -1,10 +1,11 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IUserRepository } from "../repositories/user.repository.js";
 import type { CreateUserSettingsInput, OnboardingInput } from "../requests/user.request.js";
-import type { OnboardingResponse } from "../responses/user.response.js";
+import type { OnboardingResponse, UserMeResponse } from "../responses/user.response.js";
 import type { UserSettings } from "../types/user.types.js";
 
 export interface IUserService {
+  getProfile(userId: string): Promise<UserMeResponse>;
   getSettings(userId: string): Promise<UserSettings>;
   createSettings(userId: string, input: CreateUserSettingsInput): Promise<UserSettings>;
   onboarding: (userId: string, input: OnboardingInput) => Promise<OnboardingResponse>;
@@ -12,6 +13,29 @@ export interface IUserService {
 
 export class UserService implements IUserService {
   constructor(private readonly userRepo: IUserRepository) { }
+
+  public async getProfile(userId: string): Promise<UserMeResponse> {
+    const profile = await this.userRepo.findUserAndSettings(userId);
+    if (!profile) throw new HttpException(404, "User not found");
+
+    return {
+      id: profile.id,
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      username: profile.username,
+      email: profile.email,
+      imgUrl: profile.imgUrl,
+      emailVerifiedAt: profile.emailVerifiedAt?.toISOString() ?? null,
+      onboardingAt: profile.onboardingCompletedAt?.toISOString() ?? null,
+      createdAt: profile.createdAt.toISOString(),
+      updatedAt: profile.updatedAt.toISOString(),
+      settings: profile.settings.map((setting) => ({
+        ...setting,
+        createdAt: setting.createdAt.toISOString(),
+        updatedAt: setting.updatedAt.toISOString(),
+      })),
+    };
+  }
 
   public async getSettings(userId: string): Promise<UserSettings> {
     const settings = await this.userRepo.findSetting(userId);

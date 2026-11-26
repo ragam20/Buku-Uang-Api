@@ -7,6 +7,11 @@ import { HttpException } from "../exceptions/http.execption.js";
 export class UserController {
   constructor(private readonly userService: IUserService) { }
 
+  getMe: RequestHandler = async (_req, res) => {
+    const profile = await this.userService.getProfile(res.locals.userId);
+    res.status(200).json(successResponse(profile));
+  };
+
   getSettings: RequestHandler = async (_req, res) => {
     const settings = await this.userService.getSettings(res.locals.userId);
     res.status(200).json(successResponse(settings));

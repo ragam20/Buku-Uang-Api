@@ -18,6 +18,10 @@ export type UserSetting = {
   updatedAt: string;
 };
 
+export type UserMeResponse = UserResponse & {
+  settings: UserSetting[];
+};
+
 export type OnboardingResponse = {
   user: UserResponse;
   userSettings: UserSetting[];
