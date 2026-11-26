@@ -27,6 +27,6 @@ export class AuthRoute {
     this.router.post("/request-otp", this.authController.requestOtp);
     this.router.post("/verify-otp", this.authController.verifyOtp);
     this.router.post("/refresh", this.authController.refreshToken);
-    this.router.post("/revoke", this.authController.revokeSession);
+    this.router.post("/logout", this.authController.revokeSession);
   }
 }
