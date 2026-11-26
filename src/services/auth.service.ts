@@ -11,7 +11,7 @@ import { signToken, hashRefreshToken, generateRefreshToken } from "../utils/toke
 import type { IMailService } from "./mail.service.js";
 import type { ISessionRepository } from "../repositories/user_session.repository.js";
 import type { RefreshTokenResult } from "../types/user-session.types.js";
-import type { LoginResult } from "../types/auth.types.js";
+import type { LoginResult, RegisterResult } from "../types/auth.types.js";
 
 // Reduces login timing differences when no password hash is available.
 const dummyPasswordHash = "$2b$12$moOQ5Cny77VlH.72GqWwC.wQSx3mxFRGPDtRbuMvH8XIa3VBiNHnS";
@@ -23,7 +23,7 @@ const otpHashKey = createHmac("sha256", env.JWT_SECRET).update("buku-uang:verify
 const REFRESH_TOKEN_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface IAuthService {
-  register: (input: RegisterInput) => Promise<LoginResult>;
+  register: (input: RegisterInput) => Promise<RegisterResult>;
   loginByUsername: (input: LoginInput) => Promise<LoginResult>;
   loginByEmail: (input: LoginInput) => Promise<LoginResult>;
   requestOtp: (input: RequestOtpInput) => Promise<OtpChallengeResponse>;
@@ -87,7 +87,7 @@ export class AuthService implements IAuthService {
     await this.sessionRepo.revoke(hashRefreshToken(token));
   }
 
-  public async register(input: RegisterInput): Promise<LoginResult> {
+  public async register(input: RegisterInput): Promise<RegisterResult> {
     const passwordHash = await hash(input.password, 12);
     const id = randomUUID();
     const accessToken = await signToken({ uid: id, email: null });
@@ -107,7 +107,7 @@ export class AuthService implements IAuthService {
       expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL),
     })
 
-    return this.toLoginResult(user, accessToken, refToken, session.expiresAt);
+    return this.toRegisterResult(user, accessToken, refToken, session.expiresAt);
   }
 
   public async loginByUsername(input: LoginInput): Promise<LoginResult> {
@@ -198,10 +198,10 @@ export class AuthService implements IAuthService {
       expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL),
     })
 
-    return this.toLoginResult(user, accessToken, refToken, session.expiresAt);
+    return { accessToken, refreshToken: refToken, expiresAt: session.expiresAt };
   }
 
-  private toLoginResult(user: User, accessToken: string, refToken: string, expiresAt: Date): LoginResult {
+  private toRegisterResult(user: User, accessToken: string, refToken: string, expiresAt: Date): RegisterResult {
     return {
       user: {
         id: user.id,

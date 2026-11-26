@@ -4,8 +4,8 @@ import * as authRequest from "../requests/index.js";
 import { successResponse } from "../responses/base.response.js";
 import { isDev } from "../utils/app.utils.js";
 import { HttpException } from "../exceptions/http.execption.js";
-import type { AuthResponse, RefreshTokenResponse } from "../responses/auth.response.js";
-import type { LoginResult } from "../types/auth.types.js";
+import type { RefreshTokenResponse, RegisterResponse } from "../responses/auth.response.js";
+import type { RegisterResult } from "../types/auth.types.js";
 
 export class AuthController {
   REFRESH_TOKEN = "refresh_token";
@@ -41,7 +41,7 @@ export class AuthController {
 
       this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
 
-      res.status(201).json(successResponse(this.toAuthResponse(result)));
+      res.status(201).json(successResponse(this.toRegisterResponse(result)));
     } catch (error) {
       next(error);
     }
@@ -54,7 +54,7 @@ export class AuthController {
 
       this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
 
-      res.status(200).json(successResponse(this.toAuthResponse(result)));
+      res.status(200).json(successResponse({ accessToken: result.accessToken }));
     } catch (error) {
       next(error);
     }
@@ -67,7 +67,7 @@ export class AuthController {
 
       this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
 
-      res.status(200).json(successResponse(this.toAuthResponse(result)));
+      res.status(200).json(successResponse({ accessToken: result.accessToken }));
     } catch (error) {
       next(error);
     }
@@ -123,7 +123,7 @@ export class AuthController {
   }
 
 
-  private toAuthResponse(result: LoginResult): AuthResponse {
+  private toRegisterResponse(result: RegisterResult): RegisterResponse {
     return {
       user: {
         id: result.user.id,
