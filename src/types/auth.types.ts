@@ -7,8 +7,11 @@ export interface AccessTokenPayload extends JWTPayload {
 }
 
 export type LoginResult = {
-  user: Omit<User, "passwordHash">;
   refreshToken: string;
   accessToken: string;
   expiresAt: Date;
+}
+
+export type RegisterResult = LoginResult & {
+  user: Omit<User, "passwordHash">;
 }
