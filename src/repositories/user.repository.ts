@@ -14,7 +14,7 @@ const settingsFields = {
 export interface IUserRepository {
   findSetting(userId: string): Promise<UserSettings | undefined>;
   findUserAndSettings(userId: string): Promise<UserWithSettings | undefined>;
-  completeOnboarding(userId: string, firstName: string, lastName: string, baseCurrency: string): Promise<boolean>;
+  completeOnboarding(userId: string, firstName: string, lastName: string | null, baseCurrency: string): Promise<boolean>;
   createSettings(userId: string, baseCurrency: string): Promise<UserSettings>;
 }
 
@@ -74,7 +74,7 @@ export class UserRepository implements IUserRepository {
   public async completeOnboarding(
     userId: string,
     firstName: string,
-    lastName: string,
+    lastName: string | null,
     baseCurrency: string,
   ): Promise<boolean> {
     return this.db.transaction(async (tx) => {

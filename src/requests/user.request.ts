@@ -10,7 +10,7 @@ export const onboardingSchema = z.object({
   firstName: z.string().trim().min(1, "firstName can't be empty")
     .max(40, "firstName must be at most 40 characters"),
   lastname: z.string().trim().min(1, "lastname can't be empty")
-    .max(40, "lastname must be at most 40 characters"),
+    .max(40, "lastname must be at most 40 characters").optional(),
   currencyCode: z.string().refine((code) => code === "IDR" || code === "USD", "Please choose a currency"),
 });
 
