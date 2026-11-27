@@ -51,7 +51,7 @@ export class UserService implements IUserService {
     const completed = await this.userRepo.completeOnboarding(
       userId,
       input.firstName,
-      input.lastname,
+      input.lastname ?? null,
       input.currencyCode,
     );
     if (!completed) throw new HttpException(404, "User not found");
