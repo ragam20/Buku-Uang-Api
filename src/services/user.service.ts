@@ -8,7 +8,7 @@ export interface IUserService {
   getProfile(userId: string): Promise<UserMeResponse>;
   getSettings(userId: string): Promise<UserSettings>;
   createSettings(userId: string, input: CreateUserSettingsInput): Promise<UserSettings>;
-  onboarding: (userId: string, input: OnboardingInput) => Promise<OnboardingResponse>;
+  onboarding: (userId: string, input: OnboardingInput) => Promise<{ created: boolean; profile: OnboardingResponse }>;
 }
 
 export class UserService implements IUserService {
@@ -47,36 +47,20 @@ export class UserService implements IUserService {
     return this.userRepo.createSettings(userId, baseCurrency);
   }
 
-  public async onboarding(userId: string, input: OnboardingInput): Promise<OnboardingResponse> {
-    const completed = await this.userRepo.completeOnboarding(
+  public async onboarding(userId: string, input: OnboardingInput): Promise<{ created: boolean; profile: OnboardingResponse }> {
+    const result = await this.userRepo.completeOnboarding(
       userId,
       input.firstName,
-      input.lastname ?? null,
+      input.lastname,
       input.currencyCode,
     );
-    if (!completed) throw new HttpException(404, "User not found");
+    if (result === "not_found") throw new HttpException(404, "User not found");
+    if (result === "currency_required") throw new HttpException(400, "Please choose a currency");
 
-    const userWithSettings = await this.userRepo.findUserAndSettings(userId);
-    if (!userWithSettings) throw new HttpException(404, "User not found");
-
+    const { settings, ...user } = await this.getProfile(userId);
     return {
-      user: {
-        id: userWithSettings.id,
-        firstName: userWithSettings.firstName,
-        lastName: userWithSettings.lastName,
-        username: userWithSettings.username,
-        email: userWithSettings.email,
-        imgUrl: userWithSettings.imgUrl,
-        emailVerifiedAt: userWithSettings.emailVerifiedAt?.toISOString() ?? null,
-        onboardingAt: userWithSettings.onboardingCompletedAt?.toISOString() ?? null,
-        createdAt: userWithSettings.createdAt.toISOString(),
-        updatedAt: userWithSettings.updatedAt.toISOString(),
-      },
-      userSettings: userWithSettings.settings.map((setting) => ({
-        ...setting,
-        createdAt: setting.createdAt.toISOString(),
-        updatedAt: setting.updatedAt.toISOString(),
-      })),
+      created: result === "completed",
+      profile: { user, userSettings: settings },
     };
   }
 }

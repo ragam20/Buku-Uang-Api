@@ -30,6 +30,7 @@ export class UserRoute {
 
   private initializeRoute() {
     this.apiRouter.get("/me", authenticate, this.userController.getMe);
+    this.apiRouter.post("/onboarding", authenticate, this.userController.onboarding);
     this.router.get("/setting", authenticate, this.userController.getSettings);
     this.router.post("/setting", authenticate, this.userController.createSettings);
     this.router.patch("/setting", authenticate, this.userController.updateSettings);
