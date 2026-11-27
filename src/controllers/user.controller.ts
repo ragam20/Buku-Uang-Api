@@ -29,7 +29,7 @@ export class UserController {
 
   onboarding: RequestHandler = async (req: Request, res: Response) => {
     const request = onboardingSchema.parse(req.body);
-    const result = await this.userService.onboarding(res.locals.userId, request);
-    res.status(201).json(successResponse(result));
+    const { created, profile } = await this.userService.onboarding(res.locals.userId, request);
+    res.status(created ? 201 : 200).json(successResponse(profile));
   }
 }

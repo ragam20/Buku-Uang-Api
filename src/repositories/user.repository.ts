@@ -11,10 +11,12 @@ const settingsFields = {
   updatedAt: userSettings.updatedAt,
 };
 
+type OnboardingResult = "completed" | "already_completed" | "currency_required" | "not_found";
+
 export interface IUserRepository {
   findSetting(userId: string): Promise<UserSettings | undefined>;
   findUserAndSettings(userId: string): Promise<UserWithSettings | undefined>;
-  completeOnboarding(userId: string, firstName: string, lastName: string | null, baseCurrency: string): Promise<boolean>;
+  completeOnboarding(userId: string, firstName: string, lastName: string | null, baseCurrency?: string): Promise<OnboardingResult>;
   createSettings(userId: string, baseCurrency: string): Promise<UserSettings>;
 }
 
@@ -75,18 +77,31 @@ export class UserRepository implements IUserRepository {
     userId: string,
     firstName: string,
     lastName: string | null,
-    baseCurrency: string,
-  ): Promise<boolean> {
+    baseCurrency?: string,
+  ): Promise<OnboardingResult> {
     return this.db.transaction(async (tx) => {
-      const [updatedUser] = await tx.update(user)
-        .set({ firstName, lastName, onboardingCompletedAt: new Date() })
+      const [profile] = await tx.select({ onboardingCompletedAt: user.onboardingCompletedAt })
+        .from(user)
         .where(eq(user.id, userId))
-        .returning({ id: user.id });
+        .for("no key update");
 
-      if (!updatedUser) return false;
+      if (!profile) return "not_found";
+      if (profile.onboardingCompletedAt) return "already_completed";
 
-      await tx.insert(userSettings).values({ userId, baseCurrency });
-      return true;
+      const [settings] = await tx.select({ id: userSettings.id }).from(userSettings)
+        .where(and(eq(userSettings.userId, userId), isNull(userSettings.deletedAt)));
+      if (!settings) {
+        if (!baseCurrency) return "currency_required";
+
+        await tx.insert(userSettings).values({ userId, baseCurrency })
+          .onConflictDoNothing({ target: userSettings.userId, where: isNull(userSettings.deletedAt) });
+      }
+
+      await tx.update(user)
+        .set({ firstName, lastName, onboardingCompletedAt: new Date() })
+        .where(eq(user.id, userId));
+
+      return "completed";
     });
   }
 

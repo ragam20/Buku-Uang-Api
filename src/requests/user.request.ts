@@ -9,9 +9,9 @@ export type CreateUserSettingsInput = z.infer<typeof createUserSettingsSchema>;
 export const onboardingSchema = z.object({
   firstName: z.string().trim().min(1, "firstName can't be empty")
     .max(40, "firstName must be at most 40 characters"),
-  lastname: z.string().trim().min(1, "lastname can't be empty")
-    .max(40, "lastname must be at most 40 characters").optional(),
-  currencyCode: z.string().refine((code) => code === "IDR" || code === "USD", "Please choose a currency"),
+  lastname: z.string().trim().max(40, "lastname must be at most 40 characters")
+    .optional().transform((name) => name || null),
+  currencyCode: z.enum(["IDR", "USD"], "Please choose a currency").optional(),
 });
 
 export type OnboardingInput = z.infer<typeof onboardingSchema>;
