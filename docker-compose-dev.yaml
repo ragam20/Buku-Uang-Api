@@ -3,7 +3,7 @@ services:
     container_name: buku-uang-api-dev
     build:
       context: .
-    command: ["pnpm", "dev"]
+      target: development
     ports:
       - "3000:3000"
     depends_on:
@@ -15,10 +15,13 @@ services:
       APP_ENV: dev
       APP_PORT: 3000
       DATABASE_URL: postgresql://buku_dev:buku_dev_pass@postgres:5432/buku_uang_dev_db
+    volumes:
+      - .:/app
+      - /app/node_modules
 
   postgres:
     image: postgres:18
-    container_name: bukuk-db-dev
+    container_name: buku-db-dev
     healthcheck:
       test:
         - CMD-SHELL
@@ -36,10 +39,10 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - buku_dev_db_data:/var/lib/postgresql/18/data
+      - buku_dev_db_data:/var/lib/postgresql/18/docker
 
   redis:
-    image: redis-7-alpine
+    image: redis:7-alpine
     container_name: buku_dev_redis
     ports:
       - "6379:6379"
