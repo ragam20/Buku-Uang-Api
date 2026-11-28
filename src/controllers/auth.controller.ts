@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { env } from "../config/env.js";
 import type { IAuthService } from "../services/auth.service.js";
 import * as authRequest from "../requests/index.js";
 import { successResponse } from "../responses/base.response.js";
@@ -12,6 +13,26 @@ export class AuthController {
   REFRESH_TOKEN_PATH = "/api/auth";
 
   constructor(private readonly authService: IAuthService) { }
+
+  loginByGoogle = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const request = authRequest.loginByGoogleSchema.parse(req.body);
+      if (
+        req.get("Origin") !== env.FRONTEND_ORIGIN ||
+        req.get("X-Requested-With")?.toLowerCase() !== "xmlhttprequest"
+      ) {
+        throw new HttpException(403, "Invalid Google sign-in request");
+      }
+
+      const result = await this.authService.loginByGoogle(request);
+
+      this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
+
+      res.status(200).json(successResponse({ accessToken: result.accessToken }));
+    } catch (error) {
+      next(error);
+    }
+  };
 
   refreshToken = async (req: Request, res: Response) => {
     const refToken = this.getRefreshToken(req);
