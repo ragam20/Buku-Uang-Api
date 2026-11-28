@@ -1,20 +1,23 @@
 
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { category, categoryType } from "../db/schema/index.js";
 import type { Category, CategoryTypeName } from "../types/category.types.js";
 
 type NewCategory = Pick<Category, "name" | "userId" | "parentId" | "categoryTypeId">;
 type CategoryChanges = { name?: string | undefined; categoryTypeId?: string };
-type ListedCategory = Pick<Category, "id" | "name" | "parentId" | "categoryTypeId"> & {
-  type: string | null;
+type ListedCategory = Pick<Category, "id" | "name" | "parentId">;
+type CategoryPage = {
+  folders: ListedCategory[];
+  children: (ListedCategory & { type: string | null })[];
+  total: number;
 };
 type CategoryDeleteResult = "deleted" | "not-found" | "ownership-conflict";
 
 export interface ICategoryRepository {
   findTypeId(type: CategoryTypeName): Promise<string | undefined>;
   create(input: NewCategory): Promise<Category | undefined>;
-  list(userId: string): Promise<ListedCategory[]>;
+  list(userId: string, limit: number, offset: number): Promise<CategoryPage>;
   findById(userId: string, id: string): Promise<Category | undefined>;
   findTypeName(id: string): Promise<string | undefined>;
   update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined>;
@@ -53,18 +56,32 @@ export class CategoryRepository implements ICategoryRepository {
     });
   }
 
-  public async list(userId: string): Promise<ListedCategory[]> {
-    return this.db.select({
+  public async list(userId: string, limit: number, offset: number): Promise<CategoryPage> {
+    const fields = {
       id: category.id,
       name: category.name,
       parentId: category.parentId,
-      categoryTypeId: category.categoryTypeId,
-      type: sql<string | null>`lower(${categoryType.name})`,
-    })
-      .from(category)
-      .leftJoin(categoryType, eq(category.categoryTypeId, categoryType.id))
-      .where(and(eq(category.userId, userId), isNull(category.deletedAt)))
-      .orderBy(asc(category.name), asc(category.id));
+    };
+    const active = and(eq(category.userId, userId), isNull(category.deletedAt));
+    const activeFolders = and(active, isNull(category.parentId), isNull(category.categoryTypeId));
+
+    return this.db.transaction(async (tx) => {
+      const total = await tx.$count(category, activeFolders);
+      const folders = await tx.select(fields)
+        .from(category)
+        .where(activeFolders)
+        .orderBy(asc(category.name), asc(category.id))
+        .limit(limit)
+        .offset(offset);
+      if (folders.length === 0) return { folders, children: [], total };
+
+      const children = await tx.select({ ...fields, type: sql<string | null>`lower(${categoryType.name})` })
+        .from(category)
+        .leftJoin(categoryType, eq(category.categoryTypeId, categoryType.id))
+        .where(and(active, inArray(category.parentId, folders.map(({ id }) => id))))
+        .orderBy(asc(category.name), asc(category.id));
+      return { folders, children, total };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
   public async findById(userId: string, id: string): Promise<Category | undefined> {
