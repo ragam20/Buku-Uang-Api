@@ -1,5 +1,5 @@
 
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, currency, ledgerEntries, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
@@ -19,7 +19,7 @@ const accountWithCurrency = { account, currency: currencyFields };
 export interface IAccountRepository {
   findCurrency(code: string): Promise<AccountCurrency | undefined>;
   create(input: NewAccount): Promise<Account>;
-  list(userId: string): Promise<AccountWithCurrency[]>;
+  list(userId: string, limit: number, offset: number): Promise<{ items: AccountWithCurrency[]; total: number }>;
   findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
   softDelete(userId: string, id: string): Promise<boolean>;
@@ -39,11 +39,19 @@ export class AccountRepository implements IAccountRepository {
     return created;
   }
 
-  public async list(userId: string): Promise<AccountWithCurrency[]> {
-    return this.db.select(accountWithCurrency).from(account)
-      .innerJoin(currency, eq(account.currency_code, currency.code))
-      .where(activeAccounts(userId))
-      .orderBy(desc(account.createdAt), desc(account.id));
+  public async list(userId: string, limit: number, offset: number): Promise<{ items: AccountWithCurrency[]; total: number }> {
+    const active = activeAccounts(userId);
+    return this.db.transaction(async (tx) => {
+      const items = await tx.select(accountWithCurrency).from(account)
+        .innerJoin(currency, eq(account.currency_code, currency.code))
+        .where(active)
+        .orderBy(desc(account.createdAt), desc(account.id))
+        .limit(limit)
+        .offset(offset);
+      const [row] = await tx.select({ total: count() }).from(account).where(active);
+      if (!row) throw new Error("Account count returned no row");
+      return { items, total: row.total };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
   public async findById(userId: string, id: string): Promise<AccountWithCurrency | undefined> {

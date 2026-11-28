@@ -6,7 +6,7 @@ import type { Account, AccountCurrency, AccountResponse } from "../types/account
 
 export interface IAccountService {
   create(userId: string, input: CreateAccountInput): Promise<AccountResponse>;
-  list(userId: string): Promise<AccountResponse[]>;
+  list(userId: string, limit: number, offset: number): Promise<{ items: AccountResponse[]; total: number }>;
   findById(userId: string, id: string): Promise<AccountResponse>;
   update(userId: string, id: string, input: UpdateAccountInput): Promise<AccountResponse>;
   delete(userId: string, id: string): Promise<void>;
@@ -29,9 +29,9 @@ export class AccountService implements IAccountService {
     return toAccountResponse(created, currency);
   }
 
-  public async list(userId: string): Promise<AccountResponse[]> {
-    const accounts = await this.accountRepo.list(userId);
-    return accounts.map(({ account, currency }) => toAccountResponse(account, currency));
+  public async list(userId: string, limit: number, offset: number): Promise<{ items: AccountResponse[]; total: number }> {
+    const { items, total } = await this.accountRepo.list(userId, limit, offset);
+    return { items: items.map(({ account, currency }) => toAccountResponse(account, currency)), total };
   }
 
   public async findById(userId: string, id: string): Promise<AccountResponse> {

@@ -21,10 +21,11 @@ export interface ApiResponse<T> {
   stack?: string;
 }
 
-export function successResponse<T>(data: T): ApiResponse<T> {
+export function successResponse<T>(data: T, meta?: ApiResponse<T>["meta"]): ApiResponse<T> {
   return {
     success: true,
     data: data,
+    ...(meta === undefined ? {} : { meta }),
     timestamp: new Date().toISOString(),
   }
 }
