@@ -3,7 +3,7 @@ import type { AuthController } from "../controllers/auth.controller.js";
 import { noStore } from "../middlewares/nostore.middleware.js"
 
 export class AuthRoute {
-  private readonly path = "/api/auth";
+  private readonly path = "/auth";
   private readonly router = Router();
 
   constructor(private readonly authController: AuthController) {

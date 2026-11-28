@@ -1,4 +1,4 @@
-import express from "express";
+import express, { Router } from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import { env } from "./config/env.js";
@@ -55,13 +55,17 @@ const transactionService = new services.TransactionService(transactionRepository
 const transactionController = new controllers.TransactionController(transactionService);
 const transactionRoute = new routes.TransactionRoute(transactionController);
 
-app.use(authRoute.getPath(), authRoute.getRouter());
-app.use(userRoute.getPath(), userRoute.getRouter());
-app.use(userRoute.getApiPath(), userRoute.getApiRouter());
-app.use(accountRoute.getPath(), accountRoute.getRouter());
-app.use(budgetRoute.getPath(), budgetRoute.getRouter());
-app.use(categoryRoute.getPath(), categoryRoute.getRouter());
-app.use(transactionRoute.getPath(), transactionRoute.getRouter());
+const apiRouter = Router();
+
+apiRouter.use(authRoute.getPath(), authRoute.getRouter());
+apiRouter.use(userRoute.getPath(), userRoute.getRouter());
+apiRouter.use(userRoute.getPath(), userRoute.getApiRouter());
+apiRouter.use(accountRoute.getPath(), accountRoute.getRouter());
+apiRouter.use(budgetRoute.getPath(), budgetRoute.getRouter());
+apiRouter.use(categoryRoute.getPath(), categoryRoute.getRouter());
+apiRouter.use(transactionRoute.getPath(), transactionRoute.getRouter());
+
+app.use("/api", apiRouter);
 app.use(errorMiddleware);
 
 
