@@ -5,7 +5,6 @@ import { authenticate } from "../middlewares/auth.middleware.js";
 export class UserRoute {
   private path: string = "/users";
   private router: Router = Router();
-  private apiPath: string = "/api/users";
   private apiRouter: Router = Router();
 
   constructor(private readonly userController: UserController) {
@@ -20,9 +19,6 @@ export class UserRoute {
     return this.router;
   }
 
-  public getApiPath(): string {
-    return this.apiPath;
-  }
 
   public getApiRouter(): Router {
     return this.apiRouter;
