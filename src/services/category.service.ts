@@ -5,7 +5,7 @@ import type { CategoryFolderResponse, CategoryResponse, CategoryTypeName } from 
 
 export interface ICategoryService {
   create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse>;
-  list(userId: string): Promise<CategoryFolderResponse[]>;
+  list(userId: string, limit: number, offset: number): Promise<{ items: CategoryFolderResponse[]; total: number }>;
   update(userId: string, id: string, input: UpdateCategoryInput): Promise<CategoryResponse>;
   delete(userId: string, id: string): Promise<void>;
 }
@@ -26,24 +26,22 @@ export class CategoryService implements ICategoryService {
     return toCategoryResponse(created, input.type);
   }
 
-  public async list(userId: string): Promise<CategoryFolderResponse[]> {
-    const categories = await this.categoryRepo.list(userId);
-    const folders = new Map<string, CategoryFolderResponse>();
+  public async list(userId: string, limit: number, offset: number): Promise<{ items: CategoryFolderResponse[]; total: number }> {
+    const { folders, children, total } = await this.categoryRepo.list(userId, limit, offset);
+    const items = new Map<string, CategoryFolderResponse>();
 
-    for (const category of categories) {
-      if (category.parentId === null && category.categoryTypeId === null) {
-        folders.set(category.id, { ...toCategoryResponse(category), children: [] });
-      }
+    for (const folder of folders) {
+      items.set(folder.id, { ...toCategoryResponse(folder), children: [] });
     }
 
-    for (const category of categories) {
+    for (const category of children) {
       if (category.parentId === null) continue;
 
       const child = toCategoryResponse(category, category.type);
-      if (child.type) folders.get(category.parentId)?.children.push(child);
+      if (child.type) items.get(category.parentId)?.children.push(child);
     }
 
-    return Array.from(folders.values());
+    return { items: Array.from(items.values()), total };
   }
 
   public async update(userId: string, id: string, { name, type }: UpdateCategoryInput): Promise<CategoryResponse> {
