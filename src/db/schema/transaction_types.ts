@@ -1,6 +1,3 @@
-import { pgTable, uuid, varchar } from "drizzle-orm/pg-core";
+import { pgEnum } from "drizzle-orm/pg-core";
 
-export const transactionType = pgTable("transaction_types", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: varchar("name", { length: 40 })
-});
+export const transactionTypeEnum = pgEnum("transaction_type", ["income", "expense", "transfer", "balance_adjustment"]);

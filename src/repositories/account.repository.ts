@@ -1,7 +1,7 @@
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
-import { account, currency } from "../db/schema/index.js";
+import { account, currency, ledgerEntries, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
 
 type NewAccount = Pick<Account, "userId" | "name" | "initialBalance" | "currentBalance" | "currency_code">;
@@ -54,10 +54,34 @@ export class AccountRepository implements IAccountRepository {
   }
 
   public async update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined> {
-    const [row] = await this.db.update(account).set(changes).from(currency)
-      .where(and(activeAccount(userId, id), eq(account.currency_code, currency.code)))
-      .returning(accountWithCurrency);
-    return row;
+    const { currentBalance } = changes;
+    if (currentBalance === undefined) {
+      return updateActiveAccount(this.db, userId, id, changes);
+    }
+
+    return this.db.transaction(async (tx) => {
+      const [locked] = await tx.select({
+        delta: sql<string | null>`nullif(${currentBalance}::numeric - ${account.currentBalance}, 0)::text`,
+      }).from(account).where(activeAccount(userId, id)).for("update");
+      if (!locked) return undefined;
+
+      const { delta } = locked;
+      if (delta !== null) {
+        const [adjustment] = await tx.insert(transaction).values({
+          name: "Balance adjustment",
+          amount: delta.startsWith("-") ? delta.slice(1) : delta,
+          transactionDate: sql`(current_timestamp AT TIME ZONE 'UTC')::date`,
+          userId,
+          type: "balance_adjustment",
+          accountId: id,
+        }).returning({ id: transaction.id });
+        if (!adjustment) throw new Error("Balance adjustment insert returned no row");
+
+        await tx.insert(ledgerEntries).values({ accountId: id, transactionId: adjustment.id, amount: delta });
+      }
+
+      return updateActiveAccount(tx, userId, id, changes);
+    });
   }
 
   public async softDelete(userId: string, id: string): Promise<boolean> {
@@ -66,6 +90,18 @@ export class AccountRepository implements IAccountRepository {
       .returning({ id: account.id });
     return deleted !== undefined;
   }
+}
+
+async function updateActiveAccount(
+  db: Pick<Database, "update">,
+  userId: string,
+  id: string,
+  changes: AccountChanges,
+): Promise<AccountWithCurrency | undefined> {
+  const [row] = await db.update(account).set(changes).from(currency)
+    .where(and(activeAccount(userId, id), eq(account.currency_code, currency.code)))
+    .returning(accountWithCurrency);
+  return row;
 }
 
 function activeAccounts(userId: string) {

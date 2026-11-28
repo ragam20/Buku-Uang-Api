@@ -1,7 +1,7 @@
 export { user } from "./users.js";
 export { userSettings } from "./user_settings.js";
 export { transaction } from "./transactions.js";
-export { transactionType } from "./transaction_types.js";
+export { transactionTypeEnum } from "./transaction_types.js";
 export { transactionAttachment } from "./transaction_attachments.js";
 export { account } from "./accounts.js";
 export { accountType } from "./account_types.js";

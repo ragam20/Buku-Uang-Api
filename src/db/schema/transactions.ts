@@ -1,6 +1,6 @@
 import { check, date, index, numeric, pgTable, timestamp, uuid, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { user } from "./users.js";
-import { transactionType } from "./transaction_types.js";
+import { transactionTypeEnum } from "./transaction_types.js";
 import { account } from "./accounts.js";
 import { category } from "./categories.js";
 import { sql } from "drizzle-orm";
@@ -9,7 +9,7 @@ export const transaction = pgTable("transactions", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: varchar("name", { length: 100 }).notNull(),
   description: varchar("description", { length: 255 }),
-  amount: numeric("amount", { precision: 20, scale: 4 }).notNull(),
+  amount: numeric("amount", { precision: 21, scale: 4 }).notNull(),
 
   // snapshot of the rate actually applied
   appliedExchangeRate: numeric("applied_exchange_rate", { precision: 30, scale: 15 }),
@@ -18,10 +18,10 @@ export const transaction = pgTable("transactions", {
   transactionDate: date("transaction_date", { mode: "string" }).notNull(),
 
   userId: uuid("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  transactionTypeId: uuid("transaction_type_id").notNull().references(() => transactionType.id),
-  categoryId: uuid("category_id").notNull().references(() => category.id),
+  type: transactionTypeEnum("type").notNull(),
+  categoryId: uuid("category_id").references(() => category.id),
 
-  // Income / Expense type
+  // Transactions affecting one account
   accountId: uuid("account_id").references(() => account.id),
 
   // for Transfer
@@ -35,6 +35,10 @@ export const transaction = pgTable("transactions", {
 },
   (table) => [
     check("transaction_amount_positive", sql`${table.amount} > 0`),
+    check(
+      "transactions_category_required",
+      sql`${table.categoryId} IS NOT NULL OR ${table.type} = 'balance_adjustment'`,
+    ),
     check("transaction_destination_amount_positive", sql`${table.destinationAmount} IS NULL OR ${table.destinationAmount} > 0`),
     check(
       "transactions_different_accounts",
