@@ -3,6 +3,8 @@ export {
   type RegisterInput,
   type RequestOtpInput,
   type VerifyOtpInput,
+  type LoginByGoogleInput,
+  loginByGoogleSchema,
   loginByEmailSchema,
   loginByUsernameSchema,
   registerSchema,

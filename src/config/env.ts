@@ -35,6 +35,10 @@ const envSchema = z.object({
     (value) => value === "" ? undefined : value,
     z.stringbool().default(false),
   ),
+
+  GOOGLE_CLIENT_ID: z.string().trim().default(""),
+  GOOGLE_CLIENT_SECRET: z.string().trim().default(""),
+  FRONTEND_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin),
 })
 
 const parse = envSchema.safeParse(process.env)

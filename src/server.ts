@@ -10,21 +10,23 @@ import * as services from "./services/index.js";
 import * as controllers from "./controllers/index.js";
 import * as routes from "./routes/index.js";
 import { smtpTransport } from "./mail/mail-client.js";
+import * as google from "./google/index.js";
 
 const app = express();
 
 app.use(cookieParser());
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));
 app.use(express.json({ limit: "300kb" }));
 
 // lib service
 const mailService = new services.MailService(smtpTransport);
+const googleAuthService = new google.GoogleAuthService(google.googleClient, env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
 
 const sessionRepository = new repositories.SessionRepository(db);
 
 const authRepository = new repositories.AuthRepository(db);
 const authOtpRepository = new repositories.AuthOtpRepository(redisClient);
-const authService = new services.AuthService(authRepository, authOtpRepository, sessionRepository, mailService);
+const authService = new services.AuthService(authRepository, authOtpRepository, sessionRepository, mailService, googleAuthService);
 const authController = new controllers.AuthController(authService);
 const authRoute = new routes.AuthRoute(authController);
 

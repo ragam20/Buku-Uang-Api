@@ -44,3 +44,8 @@ export const verifyOtpSchema = z.object({
 });
 export type RequestOtpInput = z.infer<typeof requestOtpSchema>;
 export type VerifyOtpInput = z.infer<typeof verifyOtpSchema>;
+
+export const loginByGoogleSchema = z.object({
+  code: z.string().trim().min(1, "Google authorization code is required")
+})
+export type LoginByGoogleInput = z.infer<typeof loginByGoogleSchema>;

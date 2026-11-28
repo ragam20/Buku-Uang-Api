@@ -4,7 +4,7 @@ import { env } from "../config/env.js";
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IAuthOtpRepository } from "../repositories/auth-otp.repository.js";
 import type { IAuthRepository } from "../repositories/auth.repository.js";
-import type { LoginInput, RegisterInput, RequestOtpInput, VerifyOtpInput } from "../requests/index.js";
+import type { LoginByGoogleInput, LoginInput, RegisterInput, RequestOtpInput, VerifyOtpInput } from "../requests/index.js";
 import type { OtpChallengeResponse, VerifyOtpResponse } from "../responses/index.js";
 import type { User } from "../types/user.types.js";
 import { signToken, hashRefreshToken, generateRefreshToken } from "../utils/token.utils.js";
@@ -12,6 +12,7 @@ import type { IMailService } from "./mail.service.js";
 import type { ISessionRepository } from "../repositories/user_session.repository.js";
 import type { RefreshTokenResult } from "../types/user-session.types.js";
 import type { LoginResult, RegisterResult } from "../types/auth.types.js";
+import type { IGoogleAuthService } from "../google/google-service.js";
 
 // Reduces login timing differences when no password hash is available.
 const dummyPasswordHash = "$2b$12$moOQ5Cny77VlH.72GqWwC.wQSx3mxFRGPDtRbuMvH8XIa3VBiNHnS";
@@ -30,6 +31,7 @@ export interface IAuthService {
   verifyOtp: (input: VerifyOtpInput) => Promise<VerifyOtpResponse>;
   refreshToken: (token: string) => Promise<RefreshTokenResult>;
   revokeToken: (token: string) => Promise<void>;
+  loginByGoogle: (input: LoginByGoogleInput) => Promise<LoginResult>;
 }
 
 export class AuthService implements IAuthService {
@@ -38,7 +40,25 @@ export class AuthService implements IAuthService {
     private readonly otpRepo: IAuthOtpRepository,
     private readonly sessionRepo: ISessionRepository,
     private readonly mailService: IMailService,
+    private readonly googleAuthService: IGoogleAuthService,
   ) { }
+
+  public async loginByGoogle({ code }: LoginByGoogleInput): Promise<LoginResult> {
+    const identity = await this.googleAuthService.verifyCode(code);
+    const user = await this.authRepo.findOrCreateGoogleUser(identity.googleId, identity.email, {
+      firstName: Array.from(identity.firstName?.trim() || "Google User").slice(0, 40).join(""),
+      lastName: Array.from(identity.lastName?.trim() ?? "").slice(0, 40).join("") || null,
+      imgUrl: identity.imgUrl,
+      email: identity.isEmailAuthoritative ? identity.email : null,
+      emailVerifiedAt: identity.isEmailAuthoritative ? new Date() : null,
+    });
+
+    if (!user) {
+      throw new HttpException(409, "This email is already in use. Sign in using your existing method.");
+    }
+
+    return this.createLoginSession(user);
+  }
 
   public async refreshToken(token: string): Promise<RefreshTokenResult> {
     const tokenHash = hashRefreshToken(token);
@@ -187,6 +207,10 @@ export class AuthService implements IAuthService {
       throw new HttpException(401, "Invalid credentials");
     }
 
+    return this.createLoginSession(user);
+  }
+
+  private async createLoginSession(user: User): Promise<LoginResult> {
     const accessToken = await signToken({ uid: user.id, email: user.email });
 
     const refToken = generateRefreshToken();
