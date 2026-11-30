@@ -7,7 +7,7 @@ export { account } from "./accounts.js";
 export { accountType } from "./account_types.js";
 export { ledgerEntries } from "./ledger_entries.js";
 export { category } from "./categories.js";
-export { categoryType } from "./category_types.js";
+export { categoryTypeEnum } from "./category_types.js";
 export { budget } from "./budgets.js";
 export { currency } from "./currencies.js";
 export { exchangeRate } from "./exchange_rates.js"

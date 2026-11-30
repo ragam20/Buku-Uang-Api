@@ -1,40 +1,29 @@
 
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
-import { category, categoryType } from "../db/schema/index.js";
+import { category } from "../db/schema/index.js";
 import type { Category, CategoryTypeName } from "../types/category.types.js";
 
-type NewCategory = Pick<Category, "name" | "userId" | "parentId" | "categoryTypeId">;
-type CategoryChanges = { name?: string | undefined; categoryTypeId?: string };
+type NewCategory = Pick<Category, "name" | "userId" | "parentId" | "categoryType">;
+type CategoryChanges = { name?: string | undefined; categoryType?: CategoryTypeName };
 type ListedCategory = Pick<Category, "id" | "name" | "parentId">;
 type CategoryPage = {
   folders: ListedCategory[];
-  children: (ListedCategory & { type: string | null })[];
+  children: (ListedCategory & { type: Category["categoryType"] })[];
   total: number;
 };
 type CategoryDeleteResult = "deleted" | "not-found" | "ownership-conflict";
 
 export interface ICategoryRepository {
-  findTypeId(type: CategoryTypeName): Promise<string | undefined>;
   create(input: NewCategory): Promise<Category | undefined>;
   list(userId: string, limit: number, offset: number): Promise<CategoryPage>;
   findById(userId: string, id: string): Promise<Category | undefined>;
-  findTypeName(id: string): Promise<string | undefined>;
   update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined>;
   delete(userId: string, id: string): Promise<CategoryDeleteResult>;
 }
 
 export class CategoryRepository implements ICategoryRepository {
   constructor(private readonly db: Database) { }
-
-  public async findTypeId(type: CategoryTypeName): Promise<string | undefined> {
-    const [row] = await this.db.select({ id: categoryType.id })
-      .from(categoryType)
-      .where(and(eq(sql`lower(${categoryType.name})`, type), isNull(categoryType.deletedAt)))
-      .orderBy(asc(categoryType.createdAt), asc(categoryType.id))
-      .limit(1);
-    return row?.id;
-  }
 
   public async create(input: NewCategory): Promise<Category | undefined> {
     return this.db.transaction(async (tx) => {
@@ -44,7 +33,7 @@ export class CategoryRepository implements ICategoryRepository {
             eq(category.id, input.parentId),
             eq(category.userId, input.userId),
             isNull(category.parentId),
-            isNull(category.categoryTypeId),
+            isNull(category.categoryType),
             isNull(category.deletedAt),
           ))
           .for("update");
@@ -63,7 +52,7 @@ export class CategoryRepository implements ICategoryRepository {
       parentId: category.parentId,
     };
     const active = and(eq(category.userId, userId), isNull(category.deletedAt));
-    const activeFolders = and(active, isNull(category.parentId), isNull(category.categoryTypeId));
+    const activeFolders = and(active, isNull(category.parentId), isNull(category.categoryType));
 
     return this.db.transaction(async (tx) => {
       const total = await tx.$count(category, activeFolders);
@@ -75,9 +64,8 @@ export class CategoryRepository implements ICategoryRepository {
         .offset(offset);
       if (folders.length === 0) return { folders, children: [], total };
 
-      const children = await tx.select({ ...fields, type: sql<string | null>`lower(${categoryType.name})` })
+      const children = await tx.select({ ...fields, type: category.categoryType })
         .from(category)
-        .leftJoin(categoryType, eq(category.categoryTypeId, categoryType.id))
         .where(and(active, inArray(category.parentId, folders.map(({ id }) => id))))
         .orderBy(asc(category.name), asc(category.id));
       return { folders, children, total };
@@ -87,12 +75,6 @@ export class CategoryRepository implements ICategoryRepository {
   public async findById(userId: string, id: string): Promise<Category | undefined> {
     const [row] = await this.db.select().from(category).where(activeCategory(userId, id));
     return row;
-  }
-
-  public async findTypeName(id: string): Promise<string | undefined> {
-    const [row] = await this.db.select({ name: sql<string>`lower(${categoryType.name})` })
-      .from(categoryType).where(eq(categoryType.id, id));
-    return row?.name;
   }
 
   public async update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined> {

@@ -1,5 +1,5 @@
 import { pgTable, timestamp, uuid, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { categoryType } from "./category_types.js";
+import { categoryTypeEnum } from "./category_types.js";
 import { user } from "./users.js";
 
 export const category = pgTable("categories", {
@@ -7,7 +7,7 @@ export const category = pgTable("categories", {
   name: varchar("name").notNull(),
 
   parentId: uuid("parent_id").references((): AnyPgColumn => category.id, { onDelete: "cascade" }),
-  categoryTypeId: uuid("category_type_id").references(() => categoryType.id, { onDelete: "cascade" }),
+  categoryType: categoryTypeEnum("category_type"),
   userId: uuid("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
 
   deletedAt: timestamp("deleted_at", { withTimezone: true }),

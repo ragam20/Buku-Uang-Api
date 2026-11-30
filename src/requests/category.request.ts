@@ -1,9 +1,9 @@
 import * as z from "zod";
-import type { CategoryTypeName } from "../types/category.types.js";
+import { categoryTypeEnum } from "../db/schema/category_types.js";
 
 const categoryName = z.string().trim().min(1, "name can't be empty")
   .refine((name) => !name.includes("\0"), "name must not contain null characters");
-const categoryTypeName = z.enum(["income", "expense"] satisfies CategoryTypeName[]);
+const categoryTypeName = z.enum(categoryTypeEnum.enumValues);
 
 export const createCategorySchema = z.strictObject({
   name: categoryName,

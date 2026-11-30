@@ -14,16 +14,15 @@ export class CategoryService implements ICategoryService {
   constructor(private readonly categoryRepo: ICategoryRepository) { }
 
   public async create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse> {
-    const categoryTypeId = input.type === undefined ? null : await this.getTypeId(input.type);
     const created = await this.categoryRepo.create({
       userId,
       name: input.name,
       parentId: input.parentId ?? null,
-      categoryTypeId,
+      categoryType: input.type ?? null,
     });
     if (!created) throw new HttpException(404, "Folder not found");
 
-    return toCategoryResponse(created, input.type);
+    return toCategoryResponse(created, created.categoryType);
   }
 
   public async list(userId: string, limit: number, offset: number): Promise<{ items: CategoryFolderResponse[]; total: number }> {
@@ -45,27 +44,21 @@ export class CategoryService implements ICategoryService {
   }
 
   public async update(userId: string, id: string, { name, type }: UpdateCategoryInput): Promise<CategoryResponse> {
-    let categoryTypeId: string | undefined;
     if (type !== undefined) {
       const existing = await this.categoryRepo.findById(userId, id);
       if (!existing) throw new HttpException(404, "Category not found");
-      if (existing.parentId === null || existing.categoryTypeId === null) {
+      if (existing.parentId === null || existing.categoryType === null) {
         throw new HttpException(400, "Only categories inside folders support type updates");
       }
-
-      categoryTypeId = await this.getTypeId(type);
     }
 
     const updated = await this.categoryRepo.update(userId, id, {
       name,
-      ...(categoryTypeId === undefined ? {} : { categoryTypeId }),
+      ...(type === undefined ? {} : { categoryType: type }),
     });
     if (!updated) throw new HttpException(404, "Category not found");
 
-    const updatedType = type ?? (updated.categoryTypeId === null
-      ? undefined
-      : await this.categoryRepo.findTypeName(updated.categoryTypeId));
-    return toCategoryResponse(updated, updatedType);
+    return toCategoryResponse(updated, updated.categoryType);
   }
 
   public async delete(userId: string, id: string): Promise<void> {
@@ -77,17 +70,11 @@ export class CategoryService implements ICategoryService {
       throw new HttpException(409, "Category has a conflicting relationship");
     }
   }
-
-  private async getTypeId(type: CategoryTypeName): Promise<string> {
-    const id = await this.categoryRepo.findTypeId(type);
-    if (!id) throw new HttpException(503, "Category type is unavailable");
-    return id;
-  }
 }
 
 function toCategoryResponse(
   { id, name, parentId }: Pick<CategoryResponse, "id" | "name" | "parentId">,
-  type?: string | null,
+  type?: CategoryTypeName | null,
 ): CategoryResponse {
-  return { id, name, parentId, ...(type === "income" || type === "expense" ? { type } : {}) };
+  return { id, name, parentId, ...(type == null ? {} : { type }) };
 }
