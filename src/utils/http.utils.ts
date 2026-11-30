@@ -18,7 +18,8 @@ export function parsePagination(query: unknown, defaultLimit: number) {
 }
 
 export function getPaginationMeta({ page, limit }: { page: number; limit: number }, total: number) {
-  return { page, limit, total, totalPages: Math.ceil(total / limit) };
+  const totalPages = Math.ceil(total / limit);
+  return { page, limit, total, totalPages: totalPages, hasNextPage: page < totalPages, hasPreviousPage: page > 1 };
 }
 
 export function getHttpErrorCode(status: number): string {

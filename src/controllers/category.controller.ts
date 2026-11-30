@@ -31,4 +31,9 @@ export class CategoryController {
     await this.categoryService.delete(res.locals.userId, id);
     res.status(200).json(successResponse(null));
   };
+
+  getTypes: RequestHandler = async (_req, res) => {
+    const result = this.categoryService.getTypes();
+    res.status(200).json(successResponse(result));
+  }
 }

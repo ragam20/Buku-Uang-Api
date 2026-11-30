@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { getDatabaseErrorResponse } from "../db/errors.js";
 import type { Database } from "../db/index.js";
 import { authProvider } from "../db/schema/auth_providers.js";
+import { defaultCategoryFolders } from "../db/seed.js";
 import type { NewUser, User } from "../types/user.types.js";
 import * as schema from "../db/schema/index.js"
 
@@ -35,6 +37,7 @@ export class AuthRepository implements IAuthRepository {
           providerUserId: googleId,
           userId: created.id,
         });
+        await tx.insert(schema.category).values(defaultCategoryRows(created.id));
         return created;
       });
 
@@ -67,13 +70,16 @@ export class AuthRepository implements IAuthRepository {
   }
 
   public async register(newUser: Omit<NewUser, "email" | "createdAt" | "updatedAt">): Promise<User> {
-    const [createdUser] = await this.db.insert(schema.user).values(newUser).returning();
+    return this.db.transaction(async (tx) => {
+      const [createdUser] = await tx.insert(schema.user).values(newUser).returning();
 
-    if (!createdUser) {
-      throw new Error("User insert returned no row");
-    }
+      if (!createdUser) {
+        throw new Error("User insert returned no row");
+      }
 
-    return createdUser;
+      await tx.insert(schema.category).values(defaultCategoryRows(createdUser.id));
+      return createdUser;
+    });
   }
 
   public async findByUsername(username: string): Promise<User | undefined> {
@@ -94,4 +100,14 @@ export class AuthRepository implements IAuthRepository {
 
     return user;
   }
+}
+
+function defaultCategoryRows(userId: string): (typeof schema.category.$inferInsert)[] {
+  return defaultCategoryFolders.flatMap(({ name, type, children }) => {
+    const folderId = randomUUID();
+    return [
+      { id: folderId, name, userId, parentId: null, categoryType: null },
+      ...children.map((name) => ({ name, userId, parentId: folderId, categoryType: type })),
+    ];
+  });
 }
