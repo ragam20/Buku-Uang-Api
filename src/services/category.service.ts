@@ -1,17 +1,26 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { ICategoryRepository } from "../repositories/category.repository.js";
 import type { CreateCategoryInput, UpdateCategoryInput } from "../requests/category.request.js";
-import type { CategoryFolderResponse, CategoryResponse, CategoryTypeName } from "../types/category.types.js";
+import type { CategoryTypesResponse } from "../responses/category.response.js";
+import type { CategoryFolderResponse, CategoryResponse, CategoryTypeName, CategoryTypes } from "../types/category.types.js";
 
 export interface ICategoryService {
   create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse>;
   list(userId: string, limit: number, offset: number): Promise<{ items: CategoryFolderResponse[]; total: number }>;
   update(userId: string, id: string, input: UpdateCategoryInput): Promise<CategoryResponse>;
   delete(userId: string, id: string): Promise<void>;
+  getTypes(): CategoryTypesResponse[]
 }
 
 export class CategoryService implements ICategoryService {
   constructor(private readonly categoryRepo: ICategoryRepository) { }
+
+  public getTypes(): CategoryTypesResponse[] {
+    return this.categoryRepo.getTypes().map((v) => ({
+      label: v.charAt(0).toUpperCase() + v.slice(1),
+      value: v
+    }));
+  }
 
   public async create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse> {
     const created = await this.categoryRepo.create({
@@ -70,6 +79,7 @@ export class CategoryService implements ICategoryService {
       throw new HttpException(409, "Category has a conflicting relationship");
     }
   }
+
 }
 
 function toCategoryResponse(

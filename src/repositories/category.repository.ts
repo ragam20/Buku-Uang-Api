@@ -2,7 +2,9 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { category } from "../db/schema/index.js";
-import type { Category, CategoryTypeName } from "../types/category.types.js";
+import type { Category, CategoryTypeName, CategoryTypes } from "../types/category.types.js";
+import { categoryTypeEnum } from "../db/schema/category_types.js";
+
 
 type NewCategory = Pick<Category, "name" | "userId" | "parentId" | "categoryType">;
 type CategoryChanges = { name?: string | undefined; categoryType?: CategoryTypeName };
@@ -20,10 +22,17 @@ export interface ICategoryRepository {
   findById(userId: string, id: string): Promise<Category | undefined>;
   update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined>;
   delete(userId: string, id: string): Promise<CategoryDeleteResult>;
+  getTypes(): CategoryTypes[];
+
 }
 
 export class CategoryRepository implements ICategoryRepository {
   constructor(private readonly db: Database) { }
+
+
+  public getTypes(): CategoryTypes[] {
+    return [...categoryTypeEnum.enumValues];
+  }
 
   public async create(input: NewCategory): Promise<Category | undefined> {
     return this.db.transaction(async (tx) => {

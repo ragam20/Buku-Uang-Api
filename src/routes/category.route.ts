@@ -23,5 +23,6 @@ export class CategoryRoute {
     this.router.get("/", authenticate, this.categoryController.list);
     this.router.patch("/:id", authenticate, this.categoryController.update);
     this.router.delete("/:id", authenticate, this.categoryController.delete);
+    this.router.get("/types", authenticate, this.categoryController.getTypes);
   }
 }
