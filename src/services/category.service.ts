@@ -1,12 +1,12 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { ICategoryRepository } from "../repositories/category.repository.js";
-import type { CreateCategoryInput, UpdateCategoryInput } from "../requests/category.request.js";
+import type { CreateCategoryInput, ListCategoryInput, UpdateCategoryInput } from "../requests/category.request.js";
 import type { CategoryTypesResponse } from "../responses/category.response.js";
 import type { CategoryFolderResponse, CategoryResponse, CategoryTypeName, CategoryTypes } from "../types/category.types.js";
 
 export interface ICategoryService {
   create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse>;
-  list(userId: string, limit: number, offset: number): Promise<{ items: CategoryFolderResponse[]; total: number }>;
+  list(userId: string, limit: number, offset: number, input?: ListCategoryInput): Promise<{ items: CategoryFolderResponse[]; total: number }>;
   update(userId: string, id: string, input: UpdateCategoryInput): Promise<CategoryResponse>;
   delete(userId: string, id: string): Promise<void>;
   getTypes(): CategoryTypesResponse[]
@@ -34,8 +34,8 @@ export class CategoryService implements ICategoryService {
     return toCategoryResponse(created, created.categoryType);
   }
 
-  public async list(userId: string, limit: number, offset: number): Promise<{ items: CategoryFolderResponse[]; total: number }> {
-    const { folders, children, total } = await this.categoryRepo.list(userId, limit, offset);
+  public async list(userId: string, limit: number, offset: number, input?: ListCategoryInput): Promise<{ items: CategoryFolderResponse[]; total: number }> {
+    const { folders, children, total } = await this.categoryRepo.list(userId, limit, offset, input);
     const items = new Map<string, CategoryFolderResponse>();
 
     for (const folder of folders) {
