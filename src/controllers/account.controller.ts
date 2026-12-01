@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { accountIdSchema, createAccountSchema, updateAccountSchema } from "../requests/account.request.js";
+import { accountIdSchema, createAccountSchema, listAccountsSchema, updateAccountSchema } from "../requests/account.request.js";
 import { successResponse } from "../responses/base.response.js";
 import type { IAccountService } from "../services/account.service.js";
 import { getPaginationMeta, parsePagination } from "../utils/http.utils.js";
@@ -15,7 +15,9 @@ export class AccountController {
 
   list: RequestHandler = async (req, res) => {
     const pagination = parsePagination(req.query, 5);
-    const { items, total } = await this.accountService.list(res.locals.userId, pagination.limit, pagination.offset);
+    const { sortBy, sortOrder } = listAccountsSchema.parse(req.query);
+    const nameOrder = sortBy === "name" ? sortOrder ?? "asc" : undefined;
+    const { items, total } = await this.accountService.list(res.locals.userId, pagination.limit, pagination.offset, nameOrder);
     res.status(200).json(successResponse(items, { pagination: getPaginationMeta(pagination, total) }));
   };
 
