@@ -19,6 +19,25 @@ services:
       - .:/app
       - /app/node_modules
 
+  worker:
+    build:
+      context: .
+      target: development
+    command: ["node", "--import", "tsx", "src/worker.ts"]
+    stop_grace_period: 35s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgresql://buku_dev:buku_dev_pass@postgres:5432/buku_uang_dev_db
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - .:/app
+      - /app/node_modules
+
   postgres:
     image: postgres:18
     container_name: buku-db-dev
