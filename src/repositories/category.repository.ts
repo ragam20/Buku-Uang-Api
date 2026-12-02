@@ -60,7 +60,7 @@ export class CategoryRepository implements ICategoryRepository {
     userId: string,
     limit: number,
     offset: number,
-    { search, sortBy = "asc" }: ListCategoryInput = {},
+    { search, sortBy = "asc", type }: ListCategoryInput = {},
   ): Promise<CategoryPage> {
     const fields = {
       id: category.id,
@@ -75,14 +75,19 @@ export class CategoryRepository implements ICategoryRepository {
     const child = alias(category, "child");
 
     return this.db.transaction(async (tx) => {
-      const childMatches = searchTerm && exists(tx.select({ id: child.id }).from(child).where(and(
+      const childMatches = (searchTerm || type) && exists(tx.select({ id: child.id }).from(child).where(and(
         eq(child.parentId, category.id),
         eq(child.userId, userId),
         isNull(child.deletedAt),
-        isNotNull(child.categoryType),
-        sql`strpos(lower(${child.name}), ${searchTerm}) > 0`,
+        type === undefined ? isNotNull(child.categoryType) : eq(child.categoryType, type),
+        searchTerm && or(nameMatches, sql`strpos(lower(${child.name}), ${searchTerm}) > 0`),
       )));
-      const matchingFolders = and(active, isNull(category.parentId), isNull(category.categoryType), or(nameMatches, childMatches));
+      const matchingFolders = and(
+        active,
+        isNull(category.parentId),
+        isNull(category.categoryType),
+        type === undefined ? or(nameMatches, childMatches) : childMatches,
+      );
       const total = await tx.$count(category, matchingFolders);
       const folders = await tx.select({ ...fields, nameMatches: nameMatches ?? sql<boolean>`true` })
         .from(category)
@@ -98,7 +103,12 @@ export class CategoryRepository implements ICategoryRepository {
       );
       const children = await tx.select({ ...fields, type: category.categoryType })
         .from(category)
-        .where(and(active, inArray(category.parentId, folders.map(({ id }) => id)), matchingChildren))
+        .where(and(
+          active,
+          inArray(category.parentId, folders.map(({ id }) => id)),
+          type === undefined ? undefined : eq(category.categoryType, type),
+          matchingChildren,
+        ))
         .orderBy(nameOrder, asc(category.id));
       return { folders, children, total };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });

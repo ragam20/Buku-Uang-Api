@@ -21,6 +21,7 @@ export const createCategorySchema = z.strictObject({
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
 export const listCategorySchema = z.object({
+  type: categoryTypeName.optional(),
   search: z.string().trim()
     .refine((search) => !search.includes("\0"), "search must not contain null characters")
     .optional(),
