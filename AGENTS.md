@@ -11,6 +11,7 @@ Buku Uang is a personal finance management application.
 - Express
 - Postgresql
 - Drizzle ORM
+- Redis
 
 ## Architecture
 
@@ -23,6 +24,7 @@ src
     ├── db
     │   └── schema
     ├── exceptions
+    ├── jobs
     ├── middlewares
     ├── repositories
     ├── responses
@@ -33,41 +35,52 @@ src
 
 ```
 
-`config`
+#### `config/`
 
 Configuration for Backend application.
 
-`controllers`
+#### `controllers/`
 
 Handle HTTP request and responses. This layer can call services layer.
 
-`db`
+#### `db/`
 
 Table definition, constraint, relation, index use Drizzle ORM.
 
-`exceptions`
+#### `exceptions/`
 
-Custom exception.
+Custom error exception.
 
-`repositories`
+#### `repositories/`
 
 Handle database operation and we can query use Drizzle ORM.
 
-`responses`
+#### `responses/`
 
 Format definition for HTTP responses API.
 
-`routes`
+#### `routes/`
 
 Contains endpoint and HTTP method.
 
-`services`
+#### `services/`
 
 Handle business logic and business rules.
 
-`middlewares`
+#### `middlewares/`
 
 Validate incoming requests. 
+
+#### `types/`
+
+Contain dto (data transfer object)
+
+#### `jobs/`
+
+Contains:
+- worker
+- jobs
+- scheduler
 
 
 ## Coding Conventions
@@ -82,7 +95,7 @@ Validate incoming requests.
 
 ## Safety
 
-- Do not create test until I need that
+- Do not create or run test unless requested.
 - Never expose secrets or credentials.
 - Do not modify environment files unnecessarily.
 - Do not run destructive database operations without approval.
