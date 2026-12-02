@@ -2,7 +2,8 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IAccountRepository } from "../repositories/account.repository.js";
 import type { CreateAccountInput, UpdateAccountInput } from "../requests/account.request.js";
-import type { Account, AccountCurrency, AccountResponse } from "../types/account.types.js";
+import type { AccountResponse } from "../responses/account.response.js";
+import type { Account, AccountCurrency } from "../types/account.types.js";
 import type { SortOrder } from "../utils/http.utils.js";
 
 export interface IAccountService {
