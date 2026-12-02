@@ -23,20 +23,20 @@ export class ExchangeRateService {
 
     const rates = exchangeRatesSchema.parse(await response.json());
 
-    const exchangeRates = rates.map((item) => (
-      {
+    const exchangeRates = rates
+      .filter((item) => item.base !== item.quote)
+      .map((item) => ({
         base: item.base,
         quote: item.quote,
         rate: item.rate.toString(),
         rateDate: item.date,
         provider: "frankfurter",
-      }
-    ))
+      }));
 
     await this.repo.upsertMany(exchangeRates);
 
     return {
-      syncCount: rates.length,
+      syncCount: exchangeRates.length,
     }
   }
 }
