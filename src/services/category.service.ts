@@ -1,8 +1,8 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { ICategoryRepository } from "../repositories/category.repository.js";
 import type { CreateCategoryInput, ListCategoryInput, UpdateCategoryInput } from "../requests/category.request.js";
-import type { CategoryTypesResponse } from "../responses/category.response.js";
-import type { CategoryFolderResponse, CategoryResponse, CategoryTypeName, CategoryTypes } from "../types/category.types.js";
+import type { CategoryFolderResponse, CategoryResponse, CategoryTypesResponse } from "../responses/category.response.js";
+import type { CategoryTypeName, CategoryTypes } from "../types/category.types.js";
 
 export interface ICategoryService {
   create(userId: string, input: CreateCategoryInput): Promise<CategoryResponse>;
