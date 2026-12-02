@@ -3,10 +3,11 @@ import { HttpException } from "../exceptions/http.execption.js";
 import type { IAccountRepository } from "../repositories/account.repository.js";
 import type { CreateAccountInput, UpdateAccountInput } from "../requests/account.request.js";
 import type { Account, AccountCurrency, AccountResponse } from "../types/account.types.js";
+import type { SortOrder } from "../utils/http.utils.js";
 
 export interface IAccountService {
   create(userId: string, input: CreateAccountInput): Promise<AccountResponse>;
-  list(userId: string, limit: number, offset: number): Promise<{ items: AccountResponse[]; total: number }>;
+  list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountResponse[]; total: number }>;
   findById(userId: string, id: string): Promise<AccountResponse>;
   update(userId: string, id: string, input: UpdateAccountInput): Promise<AccountResponse>;
   delete(userId: string, id: string): Promise<void>;
@@ -29,8 +30,8 @@ export class AccountService implements IAccountService {
     return toAccountResponse(created, currency);
   }
 
-  public async list(userId: string, limit: number, offset: number): Promise<{ items: AccountResponse[]; total: number }> {
-    const { items, total } = await this.accountRepo.list(userId, limit, offset);
+  public async list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountResponse[]; total: number }> {
+    const { items, total } = await this.accountRepo.list(userId, limit, offset, nameOrder);
     return { items: items.map(({ account, currency }) => toAccountResponse(account, currency)), total };
   }
 

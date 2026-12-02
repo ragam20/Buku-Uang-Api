@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { sortOrderSchema } from "../utils/http.utils.js";
 
 const accountName = z.string().trim().min(1).max(100)
   .refine((name) => !name.includes("\0"), "Name must not contain null characters");
@@ -13,6 +14,14 @@ export const createAccountSchema = z.strictObject({
 });
 
 export type CreateAccountInput = z.infer<typeof createAccountSchema>;
+
+export const listAccountsSchema = z.object({
+  sortBy: z.literal("name").optional(),
+  sortOrder: sortOrderSchema.optional(),
+}).refine(({ sortBy, sortOrder }) => sortBy !== undefined || sortOrder === undefined, {
+  path: ["sortOrder"],
+  message: "Provide sortBy when using sortOrder",
+});
 
 export const accountIdSchema = z.object({ id: z.uuid() });
 

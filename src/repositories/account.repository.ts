@@ -1,8 +1,9 @@
 
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, currency, ledgerEntries, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
+import type { SortOrder } from "../utils/http.utils.js";
 
 type NewAccount = Pick<Account, "userId" | "name" | "initialBalance" | "currentBalance" | "currency_code">;
 type AccountWithCurrency = { account: Account; currency: AccountCurrency };
@@ -19,7 +20,7 @@ const accountWithCurrency = { account, currency: currencyFields };
 export interface IAccountRepository {
   findCurrency(code: string): Promise<AccountCurrency | undefined>;
   create(input: NewAccount): Promise<Account>;
-  list(userId: string, limit: number, offset: number): Promise<{ items: AccountWithCurrency[]; total: number }>;
+  list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountWithCurrency[]; total: number }>;
   findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
   softDelete(userId: string, id: string): Promise<boolean>;
@@ -39,13 +40,19 @@ export class AccountRepository implements IAccountRepository {
     return created;
   }
 
-  public async list(userId: string, limit: number, offset: number): Promise<{ items: AccountWithCurrency[]; total: number }> {
+  public async list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountWithCurrency[]; total: number }> {
     const active = activeAccounts(userId);
+    const orderBy = [desc(account.createdAt), desc(account.id)];
+    if (nameOrder !== undefined) {
+      const name = sql`lower(${account.name})`;
+      orderBy.unshift(nameOrder === "asc" ? asc(name) : desc(name));
+    }
+
     return this.db.transaction(async (tx) => {
       const items = await tx.select(accountWithCurrency).from(account)
         .innerJoin(currency, eq(account.currency_code, currency.code))
         .where(active)
-        .orderBy(desc(account.createdAt), desc(account.id))
+        .orderBy(...orderBy)
         .limit(limit)
         .offset(offset);
       const [row] = await tx.select({ total: count() }).from(account).where(active);

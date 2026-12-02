@@ -1,6 +1,9 @@
 import { STATUS_CODES } from "node:http";
 import * as z from "zod";
 
+export const sortOrderSchema = z.enum(["asc", "desc"]);
+export type SortOrder = z.infer<typeof sortOrderSchema>;
+
 const positiveIntegerQuery = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().positive());
 
 export function parsePagination(query: unknown, defaultLimit: number) {
