@@ -20,6 +20,15 @@ export const createCategorySchema = z.strictObject({
 
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
+export const listCategorySchema = z.object({
+  search: z.string().trim()
+    .refine((search) => !search.includes("\0"), "search must not contain null characters")
+    .optional(),
+  sortBy: z.enum(["asc", "desc"]).optional(),
+});
+
+export type ListCategoryInput = z.infer<typeof listCategorySchema>;
+
 export const categoryIdSchema = z.object({ id: z.uuid() });
 
 export const updateCategorySchema = z.strictObject({

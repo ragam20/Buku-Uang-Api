@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { categoryIdSchema, createCategorySchema, updateCategorySchema } from "../requests/category.request.js";
+import { categoryIdSchema, createCategorySchema, listCategorySchema, updateCategorySchema } from "../requests/category.request.js";
 import { successResponse } from "../responses/base.response.js";
 import type { ICategoryService } from "../services/category.service.js";
 import { getPaginationMeta, parsePagination } from "../utils/http.utils.js";
@@ -15,7 +15,8 @@ export class CategoryController {
 
   list: RequestHandler = async (req, res) => {
     const pagination = parsePagination(req.query, 5);
-    const { items, total } = await this.categoryService.list(res.locals.userId, pagination.limit, pagination.offset);
+    const input = listCategorySchema.parse(req.query);
+    const { items, total } = await this.categoryService.list(res.locals.userId, pagination.limit, pagination.offset, input);
     res.status(200).json(successResponse(items, { pagination: getPaginationMeta(pagination, total) }));
   };
 
