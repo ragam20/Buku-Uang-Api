@@ -25,7 +25,7 @@ const accountWithCurrency = { account, currency: currencyFields };
 export interface IAccountRepository {
   findCurrency(code: string): Promise<AccountCurrency | undefined>;
   create(input: NewAccount): Promise<Account>;
-  list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountWithCurrency[]; total: number }>;
+  list(userId: string, limit: number, offset: number, nameOrder?: SortOrder, search?: string): Promise<{ items: AccountWithCurrency[]; total: number }>;
   findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
   findTransferAccountsForUpdate(userId: string, ids: [string, string], executor: Pick<Database, "select">): Promise<TransferAccount[]>;
   adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean>;
@@ -50,22 +50,25 @@ export class AccountRepository implements IAccountRepository {
     return created;
   }
 
-  public async list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountWithCurrency[]; total: number }> {
-    const active = activeAccounts(userId);
+  public async list(userId: string, limit: number, offset: number, nameOrder?: SortOrder, search?: string): Promise<{ items: AccountWithCurrency[]; total: number }> {
+    const normalizedName = sql`lower(${account.name})`;
+    const matchingAccounts = and(
+      activeAccounts(userId),
+      search ? sql<boolean>`strpos(${normalizedName}, lower(${search})) > 0` : undefined,
+    );
     const orderBy = [desc(account.createdAt), desc(account.id)];
     if (nameOrder !== undefined) {
-      const name = sql`lower(${account.name})`;
-      orderBy.unshift(nameOrder === "asc" ? asc(name) : desc(name));
+      orderBy.unshift(nameOrder === "asc" ? asc(normalizedName) : desc(normalizedName));
     }
 
     return this.db.transaction(async (tx) => {
       const items = await tx.select(accountWithCurrency).from(account)
         .innerJoin(currency, eq(account.currency_code, currency.code))
-        .where(active)
+        .where(matchingAccounts)
         .orderBy(...orderBy)
         .limit(limit)
         .offset(offset);
-      const [row] = await tx.select({ total: count() }).from(account).where(active);
+      const [row] = await tx.select({ total: count() }).from(account).where(matchingAccounts);
       if (!row) throw new Error("Account count returned no row");
       return { items, total: row.total };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
