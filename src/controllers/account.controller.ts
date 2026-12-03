@@ -15,9 +15,9 @@ export class AccountController {
 
   list: RequestHandler = async (req, res) => {
     const pagination = parsePagination(req.query, 5);
-    const { sortBy, sortOrder } = listAccountsSchema.parse(req.query);
-    const nameOrder = sortBy === "name" ? sortOrder ?? "asc" : undefined;
-    const { items, total } = await this.accountService.list(res.locals.userId, pagination.limit, pagination.offset, nameOrder);
+    const { search, sortBy, sortOrder } = listAccountsSchema.parse(req.query);
+    const nameOrder = sortBy === "name" ? sortOrder ?? "asc" : sortBy;
+    const { items, total } = await this.accountService.list(res.locals.userId, pagination.limit, pagination.offset, nameOrder, search);
     res.status(200).json(successResponse(items, { pagination: getPaginationMeta(pagination, total) }));
   };
 

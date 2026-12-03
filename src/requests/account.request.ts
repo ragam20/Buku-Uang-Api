@@ -16,11 +16,14 @@ export const createAccountSchema = z.strictObject({
 export type CreateAccountInput = z.infer<typeof createAccountSchema>;
 
 export const listAccountsSchema = z.object({
-  sortBy: z.literal("name").optional(),
+  search: z.string().trim()
+    .refine((search) => !search.includes("\0"), "search must not contain null characters")
+    .optional(),
+  sortBy: z.enum(["name", "asc", "desc"]).optional(),
   sortOrder: sortOrderSchema.optional(),
-}).refine(({ sortBy, sortOrder }) => sortBy !== undefined || sortOrder === undefined, {
+}).refine(({ sortBy, sortOrder }) => sortBy === "name" || sortOrder === undefined, {
   path: ["sortOrder"],
-  message: "Provide sortBy when using sortOrder",
+  message: "Provide sortBy=name when using sortOrder",
 });
 
 export const accountIdSchema = z.object({ id: z.uuid() });
