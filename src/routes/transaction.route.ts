@@ -17,5 +17,11 @@ export class TransactionRoute {
     return this.router;
   }
 
-  private initializeRoute() { }
+  private initializeRoute() {
+    this.router.post("/", this.transactionController.create);
+    this.router.get("/", this.transactionController.list);
+    this.router.get("/:id", this.transactionController.getById);
+    this.router.delete("/:id", this.transactionController.delete);
+    this.router.patch("/:id", this.transactionController.update);
+  }
 }
