@@ -1,5 +1,9 @@
 import * as z from "zod";
 
+const maxTransactionAmount = 1_000_000_000;
+const maxAmountMessage = `Amount must be at most ${maxTransactionAmount}`;
+const amountNumber = z.number().positive().max(maxTransactionAmount, maxAmountMessage);
+
 export const commonFields = z.object({
   name: z.string().trim().min(1).max(100)
     .refine((name) => !name.includes("\0"), "Name must not contain null characters"),
@@ -15,18 +19,32 @@ export const incomeExpenseSchema = z.object({
   type: z.enum(["income", "expense"]),
   accountId: z.uuid(),
   categoryId: z.uuid(),
-  amount: z.number().positive().refine(
+  amount: amountNumber.refine(
     (amount) => /^\d{1,16}(?:\.\d{1,4})?$/.test(String(amount)),
     "Enter an amount with up to 16 whole digits and 4 fractional digits",
   ),
 });
 
+const transferAccountId = z.uuid().transform((id) => id.toLowerCase());
+// Decimal strings allow up to 16 whole digits and 4 fractional digits. At least one digit must be nonzero.
+const transferAmount = z.union([
+  amountNumber,
+  z.string().trim().regex(/^(?:\d{1,16}(?:\.\d{0,4})?|\.\d{1,4})$/).regex(/[1-9]/)
+    .refine((amount) => Number(amount) <= maxTransactionAmount, maxAmountMessage),
+]);
+// Decimal strings allow up to 15 whole digits and 18 fractional digits. At least one digit must be nonzero.
+const transferRate = z.union([
+  z.number().positive(),
+  z.string().trim().regex(/^(?:\d{1,15}(?:\.\d{0,18})?|\.\d{1,18})$/).regex(/[1-9]/),
+]);
+
 export const transferSchema = z.object({
   ...commonFields.shape,
   type: z.literal("transfer"),
-  sourceAccountId: z.uuid(),
-  destinationAccountId: z.uuid(),
-  amount: z.number().positive(),
+  sourceAccountId: transferAccountId,
+  destinationAccountId: transferAccountId,
+  amount: transferAmount,
+  exchangeRate: transferRate.optional(),
 }).refine(({ sourceAccountId, destinationAccountId }) =>
   sourceAccountId !== destinationAccountId, { path: ["destinationAccountId"], message: "Choose a different account" }
 );

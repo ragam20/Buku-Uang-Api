@@ -22,6 +22,7 @@ export interface ICategoryRepository {
   create(input: NewCategory): Promise<Category | undefined>;
   list(userId: string, limit: number, offset: number, input?: ListCategoryInput): Promise<CategoryPage>;
   findById(userId: string, id: string): Promise<Category | undefined>;
+  findByIdForShare(userId: string, id: string, executor: Pick<Database, "select">): Promise<Category | undefined>;
   update(userId: string, id: string, changes: CategoryChanges): Promise<Category | undefined>;
   delete(userId: string, id: string): Promise<CategoryDeleteResult>;
   getTypes(): CategoryTypes[];
@@ -116,6 +117,11 @@ export class CategoryRepository implements ICategoryRepository {
 
   public async findById(userId: string, id: string): Promise<Category | undefined> {
     const [row] = await this.db.select().from(category).where(activeCategory(userId, id));
+    return row;
+  }
+
+  public async findByIdForShare(userId: string, id: string, executor: Pick<Database, "select">): Promise<Category | undefined> {
+    const [row] = await executor.select().from(category).where(activeCategory(userId, id)).for("share");
     return row;
   }
 

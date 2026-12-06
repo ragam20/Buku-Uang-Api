@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { TransactionController } from "../controllers/transaction.controller.js";
+import { authenticate } from "../middlewares/auth.middleware.js";
 
 export class TransactionRoute {
   private path: string = "/transactions";
@@ -18,10 +19,10 @@ export class TransactionRoute {
   }
 
   private initializeRoute() {
-    this.router.post("/", this.transactionController.create);
-    this.router.get("/", this.transactionController.list);
-    this.router.get("/:id", this.transactionController.getById);
-    this.router.delete("/:id", this.transactionController.delete);
-    this.router.patch("/:id", this.transactionController.update);
+    this.router.post("/", authenticate, this.transactionController.create);
+    this.router.get("/", authenticate, this.transactionController.list);
+    this.router.get("/:id", authenticate, this.transactionController.getById);
+    this.router.delete("/:id", authenticate, this.transactionController.delete);
+    this.router.patch("/:id", authenticate, this.transactionController.update);
   }
 }

@@ -1,0 +1,3 @@
+ALTER TABLE "transactions" DROP CONSTRAINT "transactions_category_required";--> statement-breakpoint
+ALTER TABLE "transactions" ALTER COLUMN "applied_exchange_rate" SET DATA TYPE numeric(33, 18);--> statement-breakpoint
+ALTER TABLE "transactions" ADD CONSTRAINT "transactions_category_required" CHECK ("transactions"."category_id" IS NOT NULL OR "transactions"."type" IN ('balance_adjustment', 'transfer'));

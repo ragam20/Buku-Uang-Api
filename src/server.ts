@@ -61,7 +61,13 @@ const exchangeRateController = new controllers.ExchangeRateController(exchangeRa
 const exchangeRateRoute = new routes.ExchangeRateRoute(exchangeRateController);
 
 const transactionRepository = new repositories.TransactionRepository(db);
-const transactionService = new services.TransactionService(transactionRepository);
+const transactionService = new services.TransactionService(
+  db,
+  transactionRepository,
+  accountRepository,
+  categoryRepository,
+  ledgerEntryRepository,
+);
 const transactionController = new controllers.TransactionController(transactionService);
 const transactionRoute = new routes.TransactionRoute(transactionController);
 
