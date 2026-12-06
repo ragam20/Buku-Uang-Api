@@ -1,0 +1,39 @@
+import * as z from "zod";
+
+export const commonFields = z.object({
+  name: z.string().trim().min(1).max(100)
+    .refine((name) => !name.includes("\0"), "Name must not contain null characters"),
+  date: z.iso.date(),
+  description: z.string().trim().max(255)
+    .refine((description) => !description.includes("\0"), "Description must not contain null characters")
+    .optional(),
+});
+
+
+export const incomeExpenseSchema = z.object({
+  ...commonFields.shape,
+  type: z.enum(["income", "expense"]),
+  accountId: z.uuid(),
+  categoryId: z.uuid(),
+  amount: z.number().positive().refine(
+    (amount) => /^\d{1,16}(?:\.\d{1,4})?$/.test(String(amount)),
+    "Enter an amount with up to 16 whole digits and 4 fractional digits",
+  ),
+});
+
+export const transferSchema = z.object({
+  ...commonFields.shape,
+  type: z.literal("transfer"),
+  sourceAccountId: z.uuid(),
+  destinationAccountId: z.uuid(),
+  amount: z.number().positive(),
+}).refine(({ sourceAccountId, destinationAccountId }) =>
+  sourceAccountId !== destinationAccountId, { path: ["destinationAccountId"], message: "Choose a different account" }
+);
+
+export const createTransactionRequest = z.discriminatedUnion(
+  "type",
+  [incomeExpenseSchema, transferSchema],
+);
+
+
