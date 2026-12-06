@@ -3,6 +3,7 @@ export { AuthOtpRepository } from "./auth-otp.repository.js";
 export { AuthRepository } from "./auth.repository.js";
 export { BudgetRepository } from "./budget.repository.js";
 export { CategoryRepository } from "./category.repository.js";
+export { ExchangeRateRepository } from "./exchange-rate.repository.js";
 export { LedgerEntryRepository } from "./ledger-entry.repository.js";
 export { TransactionRepository } from "./transaction.repository.js";
 export { UserRepository } from "./user.repository.js";

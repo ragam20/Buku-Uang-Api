@@ -55,6 +55,11 @@ const categoryService = new services.CategoryService(categoryRepository);
 const categoryController = new controllers.CategoryController(categoryService);
 const categoryRoute = new routes.CategoryRoute(categoryController);
 
+const exchangeRateRepository = new repositories.ExchangeRateRepository(db);
+const exchangeRateService = new services.ExchangeRateService(exchangeRateRepository);
+const exchangeRateController = new controllers.ExchangeRateController(exchangeRateService);
+const exchangeRateRoute = new routes.ExchangeRateRoute(exchangeRateController);
+
 const transactionRepository = new repositories.TransactionRepository(db);
 const transactionService = new services.TransactionService(transactionRepository);
 const transactionController = new controllers.TransactionController(transactionService);
@@ -68,6 +73,7 @@ apiRouter.use(userRoute.getPath(), userRoute.getApiRouter());
 apiRouter.use(accountRoute.getPath(), accountRoute.getRouter());
 apiRouter.use(budgetRoute.getPath(), budgetRoute.getRouter());
 apiRouter.use(categoryRoute.getPath(), categoryRoute.getRouter());
+apiRouter.use(exchangeRateRoute.getPath(), exchangeRateRoute.getRouter());
 apiRouter.use(ledgerEntryRoute.getPath(), ledgerEntryRoute.getRouter());
 apiRouter.use(transactionRoute.getPath(), transactionRoute.getRouter());
 

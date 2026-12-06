@@ -1,18 +1,36 @@
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { exchangeRate } from "../db/schema/exchange_rates.js";
-import type { NewExchangeRate } from "../types/exchange-rate.types.js";
+import type { ExchangeRate, NewExchangeRate } from "../types/exchange-rate.types.js";
 
 type ExchangeRateWrite = Omit<NewExchangeRate, "id" | "createdAt" | "updatedAt" | "rateDate"> & {
   rateDate: string;
 };
 
+type StoredExchangeRate = Pick<ExchangeRate, "rate" | "rateDate" | "provider" | "updatedAt"> & {
+  inverseRate: string;
+};
+
 export interface IExchangeRateRepository {
+  findUsdIdrRate: () => Promise<StoredExchangeRate | undefined>;
   upsertMany: (newExchangeRates: ExchangeRateWrite[]) => Promise<void>;
 }
 
 export class ExchangeRateRepository {
   constructor(private readonly db: Database) { }
+
+  public async findUsdIdrRate(): Promise<StoredExchangeRate | undefined> {
+    const [row] = await this.db.select({
+      rate: exchangeRate.rate,
+      // Keep enough intermediate precision to avoid double rounding at 18 decimal places.
+      inverseRate: sql<string>`round(1::numeric(60, 54) / ${exchangeRate.rate}, 18)::text`,
+      rateDate: exchangeRate.rateDate,
+      provider: exchangeRate.provider,
+      updatedAt: exchangeRate.updatedAt,
+    }).from(exchangeRate)
+      .where(and(eq(exchangeRate.base, "USD"), eq(exchangeRate.quote, "IDR")));
+    return row;
+  }
 
   public async upsertMany(newExchangeRates: ExchangeRateWrite[]) {
     if (newExchangeRates.length === 0) {

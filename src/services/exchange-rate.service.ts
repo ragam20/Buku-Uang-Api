@@ -1,7 +1,10 @@
+import { HttpException } from "../exceptions/http.execption.js";
 import type { IExchangeRateRepository } from "../repositories/exchange-rate.repository.js";
-import { exchangeRatesSchema, type SyncRateResponse } from "../responses/exchangerate.response.js";
+import type { CurrentExchangeRateInput } from "../requests/exchange-rate.request.js";
+import { exchangeRatesSchema, type CurrentExchangeRateResponse, type SyncRateResponse } from "../responses/exchangerate.response.js";
 
 export interface IExchangeRateService {
+  getCurrentRate: (input: CurrentExchangeRateInput) => Promise<CurrentExchangeRateResponse>;
   syncRate: () => Promise<SyncRateResponse>
 }
 
@@ -9,6 +12,20 @@ export class ExchangeRateService {
   private readonly exEndpoint: string = "https://api.frankfurter.dev/v2/rates?base=USD";
 
   constructor(private readonly repo: IExchangeRateRepository) { }
+
+  public async getCurrentRate({ base, quote }: CurrentExchangeRateInput): Promise<CurrentExchangeRateResponse> {
+    const row = await this.repo.findUsdIdrRate();
+    if (!row) throw new HttpException(503, "Exchange rate is currently unavailable");
+
+    return {
+      base,
+      quote,
+      rate: base === "USD" ? row.rate : row.inverseRate,
+      rateDate: row.rateDate,
+      provider: row.provider,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
 
   public async syncRate(): Promise<SyncRateResponse> {
     const response = await fetch(this.exEndpoint, {

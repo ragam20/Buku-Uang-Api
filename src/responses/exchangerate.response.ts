@@ -1,4 +1,5 @@
 import z from "zod";
+import type { CurrentExchangeRateInput } from "../requests/exchange-rate.request.js";
 
 // Both regexes use ^ and $ to match the whole string.
 // The date pattern matches four digits, then two groups of two digits separated by hyphens (YYYY-MM-DD).
@@ -13,6 +14,13 @@ export const exchangeRateSchema = z.object({
 });
 
 export const exchangeRatesSchema = z.array(exchangeRateSchema).min(1);
+
+export type CurrentExchangeRateResponse = CurrentExchangeRateInput & {
+  rate: string;
+  rateDate: string | null;
+  provider: string;
+  updatedAt: string;
+};
 
 export type SyncRateResponse = {
   syncCount: number;
