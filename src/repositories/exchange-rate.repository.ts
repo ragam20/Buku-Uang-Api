@@ -12,14 +12,14 @@ type StoredExchangeRate = Pick<ExchangeRate, "rate" | "rateDate" | "provider" | 
 };
 
 export interface IExchangeRateRepository {
-  findUsdIdrRate: () => Promise<StoredExchangeRate | undefined>;
+  findByPair: (base: string, quote: string) => Promise<StoredExchangeRate | undefined>;
   upsertMany: (newExchangeRates: ExchangeRateWrite[]) => Promise<void>;
 }
 
 export class ExchangeRateRepository {
   constructor(private readonly db: Database) { }
 
-  public async findUsdIdrRate(): Promise<StoredExchangeRate | undefined> {
+  public async findByPair(base: string, quote: string): Promise<StoredExchangeRate | undefined> {
     const [row] = await this.db.select({
       rate: exchangeRate.rate,
       // Keep enough intermediate precision to avoid double rounding at 18 decimal places.
@@ -28,7 +28,7 @@ export class ExchangeRateRepository {
       provider: exchangeRate.provider,
       updatedAt: exchangeRate.updatedAt,
     }).from(exchangeRate)
-      .where(and(eq(exchangeRate.base, "USD"), eq(exchangeRate.quote, "IDR")));
+      .where(and(eq(exchangeRate.base, base), eq(exchangeRate.quote, quote)));
     return row;
   }
 

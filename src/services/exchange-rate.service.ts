@@ -14,13 +14,14 @@ export class ExchangeRateService {
   constructor(private readonly repo: IExchangeRateRepository) { }
 
   public async getCurrentRate({ base, quote }: CurrentExchangeRateInput): Promise<CurrentExchangeRateResponse> {
-    const row = await this.repo.findUsdIdrRate();
+    const isDirect = base === "USD";
+    const row = await this.repo.findByPair(isDirect ? base : quote, isDirect ? quote : base);
     if (!row) throw new HttpException(503, "Exchange rate is currently unavailable");
 
     return {
       base,
       quote,
-      rate: base === "USD" ? row.rate : row.inverseRate,
+      rate: isDirect ? row.rate : row.inverseRate,
       rateDate: row.rateDate,
       provider: row.provider,
       updatedAt: row.updatedAt.toISOString(),
