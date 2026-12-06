@@ -35,7 +35,12 @@ const userService = new services.UserService(userRepository);
 const userController = new controllers.UserController(userService);
 const userRoute = new routes.UserRoute(userController);
 
-const accountRepository = new repositories.AccountRepository(db);
+const ledgerEntryRepository = new repositories.LedgerEntryRepository(db);
+const ledgerEntryService = new services.LedgerEntryService(ledgerEntryRepository);
+const ledgerEntryController = new controllers.LedgerEntryController(ledgerEntryService);
+const ledgerEntryRoute = new routes.LedgerEntryRoute(ledgerEntryController);
+
+const accountRepository = new repositories.AccountRepository(db, ledgerEntryRepository);
 const accountService = new services.AccountService(accountRepository);
 const accountController = new controllers.AccountController(accountService);
 const accountRoute = new routes.AccountRoute(accountController);
@@ -63,6 +68,7 @@ apiRouter.use(userRoute.getPath(), userRoute.getApiRouter());
 apiRouter.use(accountRoute.getPath(), accountRoute.getRouter());
 apiRouter.use(budgetRoute.getPath(), budgetRoute.getRouter());
 apiRouter.use(categoryRoute.getPath(), categoryRoute.getRouter());
+apiRouter.use(ledgerEntryRoute.getPath(), ledgerEntryRoute.getRouter());
 apiRouter.use(transactionRoute.getPath(), transactionRoute.getRouter());
 
 app.use("/api", apiRouter);

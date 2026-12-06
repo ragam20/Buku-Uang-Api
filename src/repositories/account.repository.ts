@@ -1,9 +1,10 @@
 
 import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
-import { account, currency, ledgerEntries, transaction } from "../db/schema/index.js";
+import { account, currency, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
 import type { SortOrder } from "../utils/http.utils.js";
+import type { ILedgerEntryRepository } from "./ledger-entry.repository.js";
 
 type NewAccount = Pick<Account, "userId" | "name" | "initialBalance" | "currentBalance" | "currency_code">;
 type AccountWithCurrency = { account: Account; currency: AccountCurrency };
@@ -27,7 +28,10 @@ export interface IAccountRepository {
 }
 
 export class AccountRepository implements IAccountRepository {
-  constructor(private readonly db: Database) { }
+  constructor(
+    private readonly db: Database,
+    private readonly ledgerEntryRepo: Pick<ILedgerEntryRepository, "create">,
+  ) { }
 
   public async findCurrency(code: string): Promise<AccountCurrency | undefined> {
     const [row] = await this.db.select(currencyFields).from(currency).where(eq(currency.code, code));
@@ -92,7 +96,7 @@ export class AccountRepository implements IAccountRepository {
         }).returning({ id: transaction.id });
         if (!adjustment) throw new Error("Balance adjustment insert returned no row");
 
-        await tx.insert(ledgerEntries).values({ accountId: id, transactionId: adjustment.id, amount: delta });
+        await this.ledgerEntryRepo.create({ accountId: id, transactionId: adjustment.id, amount: delta }, tx);
       }
 
       return updateActiveAccount(tx, userId, id, changes);
