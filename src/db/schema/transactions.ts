@@ -12,7 +12,7 @@ export const transaction = pgTable("transactions", {
   amount: numeric("amount", { precision: 21, scale: 4 }).notNull(),
 
   // snapshot of the rate actually applied
-  appliedExchangeRate: numeric("applied_exchange_rate", { precision: 30, scale: 15 }),
+  appliedExchangeRate: numeric("applied_exchange_rate", { precision: 33, scale: 18 }),
 
   destinationAmount: numeric("destination_amount", { precision: 20, scale: 4 }),
   transactionDate: date("transaction_date", { mode: "string" }).notNull(),
@@ -37,7 +37,7 @@ export const transaction = pgTable("transactions", {
     check("transaction_amount_positive", sql`${table.amount} > 0`),
     check(
       "transactions_category_required",
-      sql`${table.categoryId} IS NOT NULL OR ${table.type} = 'balance_adjustment'`,
+      sql`${table.categoryId} IS NOT NULL OR ${table.type} IN ('balance_adjustment', 'transfer')`,
     ),
     check("transaction_destination_amount_positive", sql`${table.destinationAmount} IS NULL OR ${table.destinationAmount} > 0`),
     check(

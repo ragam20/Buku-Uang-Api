@@ -1,5 +1,5 @@
 
-import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, currency, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
@@ -8,6 +8,10 @@ import type { ILedgerEntryRepository } from "./ledger-entry.repository.js";
 
 type NewAccount = Pick<Account, "userId" | "name" | "initialBalance" | "currentBalance" | "currency_code">;
 type AccountWithCurrency = { account: Account; currency: AccountCurrency };
+type TransferAccount = Pick<Account, "id" | "currentBalance"> & {
+  currencyCode: string;
+  decimalPlaces: number | null;
+};
 type AccountChanges = { name?: string | undefined; currentBalance?: string | undefined };
 
 const currencyFields = {
@@ -23,6 +27,8 @@ export interface IAccountRepository {
   create(input: NewAccount): Promise<Account>;
   list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountWithCurrency[]; total: number }>;
   findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
+  findTransferAccountsForUpdate(userId: string, ids: [string, string], executor: Pick<Database, "select">): Promise<TransferAccount[]>;
+  adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
   softDelete(userId: string, id: string): Promise<boolean>;
 }
@@ -70,6 +76,31 @@ export class AccountRepository implements IAccountRepository {
       .innerJoin(currency, eq(account.currency_code, currency.code))
       .where(activeAccount(userId, id));
     return row;
+  }
+
+  public async findTransferAccountsForUpdate(
+    userId: string,
+    ids: [string, string],
+    executor: Pick<Database, "select">,
+  ): Promise<TransferAccount[]> {
+    return executor.select({
+      id: account.id,
+      currentBalance: account.currentBalance,
+      currencyCode: account.currency_code,
+      decimalPlaces: currency.decimalPlaces,
+    }).from(account)
+      .innerJoin(currency, eq(account.currency_code, currency.code))
+      .where(and(activeAccounts(userId), inArray(account.id, ids)))
+      .orderBy(asc(account.id))
+      .for("update", { of: account });
+  }
+
+  public async adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean> {
+    const [updated] = await executor.update(account)
+      .set({ currentBalance: sql`${account.currentBalance} + ${delta}::numeric` })
+      .where(activeAccount(userId, id))
+      .returning({ id: account.id });
+    return updated !== undefined;
   }
 
   public async update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined> {
