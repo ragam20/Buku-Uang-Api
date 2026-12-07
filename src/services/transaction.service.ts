@@ -1,4 +1,3 @@
-
 import type { Database } from "../db/index.js";
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IAccountRepository } from "../repositories/account.repository.js";
@@ -7,14 +6,14 @@ import type { ILedgerEntryRepository } from "../repositories/ledger-entry.reposi
 import type { ITransactionRepository } from "../repositories/transaction.repository.js";
 import type { ListTransactionInput } from "../requests/transaction.request.js";
 import type { CreateTransactionResponse, TransactionResponse } from "../responses/transaction.response.js";
-import type { CreateTransactionInput } from "../types/transaction.types.js";
+import type { CreateTransactionInput, TransactionResult } from "../types/transaction.types.js";
 
 export interface ITransactionService {
   create: (userId: string, input: CreateTransactionInput) => Promise<CreateTransactionResponse>;
   delete: () => Promise<void>;
   update: () => Promise<void>;
   list: (userId: string, limit: number, offset: number, input?: ListTransactionInput) => Promise<{ items: TransactionResponse[]; total: number }>;
-  getById: () => Promise<void>;
+  getById: (userId: string, transactionId: string) => Promise<TransactionResponse>;
 }
 
 export class TransactionService implements ITransactionService {
@@ -145,23 +144,33 @@ export class TransactionService implements ITransactionService {
   ): Promise<{ items: TransactionResponse[]; total: number }> {
     const { items, total } = await this.transactionRepo.findAll(userId, limit, offset, input);
     return {
-      items: items.map(({ category, createdAt, updatedAt, ...transaction }) => ({
-        ...transaction,
-        category: category && {
-          id: category.id,
-          name: category.name,
-          parentId: category.parentId,
-          ...(category.categoryType === null ? {} : { type: category.categoryType }),
-        },
-        createdAt: createdAt.toISOString(),
-        updatedAt: updatedAt.toISOString(),
-      })),
+      items: items.map(toTransactionResponse),
       total,
     };
   };
 
-  public async getById(): Promise<void> {
+  public async getById(userId: string, transactionId: string): Promise<TransactionResponse> {
+    const data = await this.transactionRepo.findById(userId, transactionId);
 
+    if (!data) {
+      throw new HttpException(404, "transaction not found");
+    }
+
+    return toTransactionResponse(data);
+  };
+}
+
+function toTransactionResponse({ category, createdAt, updatedAt, ...transaction }: TransactionResult): TransactionResponse {
+  return {
+    ...transaction,
+    category: category && {
+      id: category.id,
+      name: category.name,
+      parentId: category.parentId,
+      ...(category.categoryType === null ? {} : { type: category.categoryType }),
+    },
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt.toISOString(),
   };
 }
 

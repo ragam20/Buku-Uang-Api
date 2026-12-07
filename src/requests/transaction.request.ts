@@ -67,3 +67,7 @@ export const listTransactionQuerySchema = z.object({
 });
 
 export type ListTransactionInput = z.infer<typeof listTransactionQuerySchema>;
+
+export const transactionParamsSchema = z.object({
+  id: z.uuid(),
+});

@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, exists, ilike, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, category, transaction } from "../db/schema/index.js";
-import type { NewIncomeExpense, NewTransfer, Transaction, TransactionPage, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
+import type { NewIncomeExpense, NewTransfer, Transaction, TransactionPage, TransactionResult, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
 import type { ListTransactionInput } from "../requests/transaction.request.js";
 import { destinationAccount, sourceAccount } from "../db/schema/transactions.js";
 
@@ -14,7 +14,7 @@ export interface ITransactionRepository {
   delete: () => Promise<void>;
   update: () => Promise<void>;
   findAll: (userId: string, limit: number, offset: number, input?: ListTransactionInput) => Promise<TransactionPage>;
-  findById: () => Promise<void>;
+  findById: (userId: string, transactionId: string) => Promise<TransactionResult | undefined>;
 }
 
 export class TransactionRepository implements ITransactionRepository {
@@ -138,5 +138,63 @@ export class TransactionRepository implements ITransactionRepository {
     return { items, total };
   };
 
-  public async findById(): Promise<void> { };
+  public async findById(userId: string, transactionId: string): Promise<TransactionResult | undefined> {
+    const [row] = await this.db.select({
+      id: transaction.id,
+      name: transaction.name,
+      description: transaction.description,
+      amount: transaction.amount,
+      appliedExchangeRate: transaction.appliedExchangeRate,
+      destinationAmount: transaction.destinationAmount,
+      type: transaction.type,
+      transactionDate: transaction.transactionDate,
+
+      category: {
+        id: category.id,
+        name: category.name,
+        parentId: category.parentId,
+        categoryType: category.categoryType,
+      },
+
+      account: {
+        id: account.id,
+        name: account.name,
+        currencyCode: account.currency_code,
+      },
+
+      sourceAccount: {
+        id: sourceAccount.id,
+        name: sourceAccount.name,
+        currencyCode: sourceAccount.currency_code,
+      },
+      destinationAccount: {
+        id: destinationAccount.id,
+        name: destinationAccount.name,
+        currencyCode: destinationAccount.currency_code,
+      },
+
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt,
+    })
+      .from(transaction)
+      .leftJoin(category, and(
+        eq(category.id, transaction.categoryId), eq(category.userId, userId), isNull(category.deletedAt),
+      ))
+      .leftJoin(account, and(
+        eq(account.id, transaction.accountId), eq(account.userId, userId), isNull(account.deletedAt),
+      ))
+      .leftJoin(sourceAccount, and(
+        eq(sourceAccount.id, transaction.sourceAccountId), eq(sourceAccount.userId, userId), isNull(sourceAccount.deletedAt),
+      ))
+      .leftJoin(destinationAccount, and(
+        eq(destinationAccount.id, transaction.destinationAccountId), eq(destinationAccount.userId, userId), isNull(destinationAccount.deletedAt),
+      ))
+      .where(and(
+        eq(transaction.id, transactionId),
+        eq(transaction.userId, userId),
+        isNull(transaction.deletedAt),
+      ));
+
+    return row;
+  };
 }
