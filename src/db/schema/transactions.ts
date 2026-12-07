@@ -1,4 +1,4 @@
-import { check, date, index, numeric, pgTable, timestamp, uuid, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { alias, check, date, index, numeric, pgTable, timestamp, uuid, varchar, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { user } from "./users.js";
 import { transactionTypeEnum } from "./transaction_types.js";
 import { account } from "./accounts.js";
@@ -62,3 +62,6 @@ export const transaction = pgTable("transactions", {
       .on(table.userId, table.transactionDate),
   ]
 );
+
+export const sourceAccount = alias(account, "source_account");
+export const destinationAccount = alias(account, "destination_account");

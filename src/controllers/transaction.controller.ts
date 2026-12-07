@@ -1,7 +1,9 @@
 import type { Request, RequestHandler, Response } from "express";
-import { createTransactionRequest } from "../requests/transaction.request.js";
+import { createTransactionRequest, listTransactionQuerySchema, transactionParamsSchema } from "../requests/transaction.request.js";
 import type { ITransactionService } from "../services/transaction.service.js";
 import { successResponse } from "../responses/base.response.js";
+import { getPaginationMeta, parsePagination } from "../utils/http.utils.js";
+import { HttpException } from "../exceptions/http.execption.js";
 
 export class TransactionController {
   constructor(private readonly transactionService: ITransactionService) { }
@@ -16,7 +18,16 @@ export class TransactionController {
 
   update = async () => { };
 
-  list = async () => { };
+  list = async (req: Request, res: Response) => {
+    const pagination = parsePagination(req.query, 5);
+    const input = listTransactionQuerySchema.parse(req.query);
+    const { items, total } = await this.transactionService.list(res.locals.userId, pagination.limit, pagination.offset, input);
+    res.status(200).json(successResponse(items, { pagination: getPaginationMeta(pagination, total) }))
+  };
 
-  getById = async () => { };
+  getById = async (req: Request, res: Response) => {
+    const { id: transactionId } = transactionParamsSchema.parse(req.params);
+    const result = await this.transactionService.getById(res.locals.userId, transactionId);
+    res.status(200).json(successResponse(result));
+  };
 }

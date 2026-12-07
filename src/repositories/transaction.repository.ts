@@ -1,48 +1,20 @@
-
-import { sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
-import { transaction } from "../db/schema/index.js";
-import type { NewTransaction, Transaction } from "../types/transaction.types.js";
+import { account, category, transaction } from "../db/schema/index.js";
+import type { NewIncomeExpense, NewTransfer, Transaction, TransactionPage, TransactionResult, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
+import type { ListTransactionInput } from "../requests/transaction.request.js";
+import { destinationAccount, sourceAccount } from "../db/schema/transactions.js";
 
-type NewIncomeExpense = NewTransaction & {
-  type: "income" | "expense";
-  accountId: string;
-  categoryId: string;
-};
-
-type NewTransfer = NewTransaction & {
-  type: "transfer";
-  sourceAccountId: string;
-  destinationAccountId: string;
-  destinationAmount: string;
-  appliedExchangeRate: string;
-};
-
-type TransferCalculationInput = {
-  amount: string;
-  rate: string;
-  sourceScale: number;
-  destinationScale: number;
-  sourceBalance: string;
-  destinationBalance: string;
-};
-
-type TransferCalculation = {
-  validAmount: boolean;
-  validRate: boolean;
-  rateIsOne: boolean;
-  destinationAmount: string;
-  validDestinationAmount: boolean;
-  balancesFit: boolean;
-};
+const amountUpperBound = "10000000000000000";
+const rateUpperBound = "1000000000000000";
 
 export interface ITransactionRepository {
   create: (newTransaction: NewIncomeExpense | NewTransfer, executor?: Pick<Database, "insert">) => Promise<Transaction>;
   calculateTransfer(input: TransferCalculationInput, executor: Pick<Database, "execute">): Promise<TransferCalculation>;
   delete: () => Promise<void>;
   update: () => Promise<void>;
-  findAll: () => Promise<void>;
-  findById: () => Promise<void>;
+  findAll: (userId: string, limit: number, offset: number, input?: ListTransactionInput) => Promise<TransactionPage>;
+  findById: (userId: string, transactionId: string) => Promise<TransactionResult | undefined>;
 }
 
 export class TransactionRepository implements ITransactionRepository {
@@ -66,14 +38,14 @@ export class TransactionRepository implements ITransactionRepository {
         FROM input
       )
       SELECT
-        amount > 0 AND amount < 10000000000000000
+        amount > 0 AND amount < ${amountUpperBound}::numeric
           AND amount = trunc(amount, ${sourceScale}::integer) AS "validAmount",
-        rate > 0 AND rate < 1000000000000000 AND rate = trunc(rate, 18) AS "validRate",
+        rate > 0 AND rate < ${rateUpperBound}::numeric AND rate = trunc(rate, 18) AS "validRate",
         rate = 1 AS "rateIsOne",
         received::text AS "destinationAmount",
-        received > 0 AND received < 10000000000000000 AS "validDestinationAmount",
-        abs(${sourceBalance}::numeric - amount) < 10000000000000000
-          AND abs(${destinationBalance}::numeric + received) < 10000000000000000 AS "balancesFit"
+        received > 0 AND received < ${amountUpperBound}::numeric AS "validDestinationAmount",
+        abs(${sourceBalance}::numeric - amount) < ${amountUpperBound}::numeric
+          AND abs(${destinationBalance}::numeric + received) < ${amountUpperBound}::numeric AS "balancesFit"
       FROM converted
     `);
     if (!calculated) throw new Error("Transfer calculation returned no row");
@@ -82,6 +54,147 @@ export class TransactionRepository implements ITransactionRepository {
 
   public async delete(): Promise<void> { };
   public async update(): Promise<void> { };
-  public async findAll(): Promise<void> { };
-  public async findById(): Promise<void> { };
+
+  public async findAll(userId: string, limit: number, offset: number, input?: ListTransactionInput): Promise<TransactionPage> {
+    const order = input?.sortBy === "desc" ? desc : asc;
+    const pattern = input?.search ? `%${input.search}%` : undefined;
+
+    const searchFilter = pattern === undefined ? undefined : or(
+      ilike(transaction.name, pattern),
+      exists(this.db.select({ id: account.id }).from(account).where(and(
+        eq(account.userId, userId),
+        isNull(account.deletedAt),
+        or(
+          eq(account.id, transaction.accountId),
+          eq(account.id, transaction.sourceAccountId),
+          eq(account.id, transaction.destinationAccountId),
+        ),
+        ilike(account.name, pattern),
+      ))),
+    );
+    const filters = and(
+      eq(transaction.userId, userId),
+      isNull(transaction.deletedAt),
+      input?.activeDate ? eq(transaction.transactionDate, input.activeDate) : undefined,
+      input?.type ? eq(transaction.type, input.type) : undefined,
+      searchFilter,
+    );
+
+    const items = await this.db.select({
+      id: transaction.id,
+      name: transaction.name,
+      description: transaction.description,
+      amount: transaction.amount,
+      appliedExchangeRate: transaction.appliedExchangeRate,
+      destinationAmount: transaction.destinationAmount,
+      type: transaction.type,
+      transactionDate: transaction.transactionDate,
+
+      category: {
+        id: category.id,
+        name: category.name,
+        parentId: category.parentId,
+        categoryType: category.categoryType,
+      },
+
+      account: {
+        id: account.id,
+        name: account.name,
+        currencyCode: account.currency_code,
+      },
+
+      sourceAccount: {
+        id: sourceAccount.id,
+        name: sourceAccount.name,
+        currencyCode: sourceAccount.currency_code,
+      },
+      destinationAccount: {
+        id: destinationAccount.id,
+        name: destinationAccount.name,
+        currencyCode: destinationAccount.currency_code,
+      },
+
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt,
+    }).from(transaction)
+      .leftJoin(category, and(
+        eq(category.id, transaction.categoryId), eq(category.userId, userId), isNull(category.deletedAt),
+      ))
+      .leftJoin(account, and(
+        eq(account.id, transaction.accountId), eq(account.userId, userId), isNull(account.deletedAt),
+      ))
+      .leftJoin(sourceAccount, and(
+        eq(sourceAccount.id, transaction.sourceAccountId), eq(sourceAccount.userId, userId), isNull(sourceAccount.deletedAt),
+      ))
+      .leftJoin(destinationAccount, and(
+        eq(destinationAccount.id, transaction.destinationAccountId), eq(destinationAccount.userId, userId), isNull(destinationAccount.deletedAt),
+      ))
+      .where(filters)
+      .orderBy(order(sql`lower(${transaction.name})`), desc(transaction.createdAt), desc(transaction.id))
+      .limit(limit)
+      .offset(offset);
+
+    const total = await this.db.$count(transaction, filters);
+    return { items, total };
+  };
+
+  public async findById(userId: string, transactionId: string): Promise<TransactionResult | undefined> {
+    const [row] = await this.db.select({
+      id: transaction.id,
+      name: transaction.name,
+      description: transaction.description,
+      amount: transaction.amount,
+      appliedExchangeRate: transaction.appliedExchangeRate,
+      destinationAmount: transaction.destinationAmount,
+      type: transaction.type,
+      transactionDate: transaction.transactionDate,
+
+      category: {
+        id: category.id,
+        name: category.name,
+        parentId: category.parentId,
+        categoryType: category.categoryType,
+      },
+
+      account: {
+        id: account.id,
+        name: account.name,
+        currencyCode: account.currency_code,
+      },
+
+      sourceAccount: {
+        id: sourceAccount.id,
+        name: sourceAccount.name,
+        currencyCode: sourceAccount.currency_code,
+      },
+      destinationAccount: {
+        id: destinationAccount.id,
+        name: destinationAccount.name,
+        currencyCode: destinationAccount.currency_code,
+      },
+
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt,
+    })
+      .from(transaction)
+      .leftJoin(category, and(
+        eq(category.id, transaction.categoryId), eq(category.userId, userId), isNull(category.deletedAt),
+      ))
+      .leftJoin(account, and(
+        eq(account.id, transaction.accountId), eq(account.userId, userId), isNull(account.deletedAt),
+      ))
+      .leftJoin(sourceAccount, and(
+        eq(sourceAccount.id, transaction.sourceAccountId), eq(sourceAccount.userId, userId), isNull(sourceAccount.deletedAt),
+      ))
+      .leftJoin(destinationAccount, and(
+        eq(destinationAccount.id, transaction.destinationAccountId), eq(destinationAccount.userId, userId), isNull(destinationAccount.deletedAt),
+      ))
+      .where(and(
+        eq(transaction.id, transactionId),
+        eq(transaction.userId, userId),
+        isNull(transaction.deletedAt),
+      ));
+
+    return row;
+  };
 }
