@@ -5,14 +5,15 @@ import type { IAccountRepository } from "../repositories/account.repository.js";
 import type { ICategoryRepository } from "../repositories/category.repository.js";
 import type { ILedgerEntryRepository } from "../repositories/ledger-entry.repository.js";
 import type { ITransactionRepository } from "../repositories/transaction.repository.js";
-import type { CreateTransactionResponse } from "../responses/transaction.response.js";
+import type { ListTransactionInput } from "../requests/transaction.request.js";
+import type { CreateTransactionResponse, TransactionResponse } from "../responses/transaction.response.js";
 import type { CreateTransactionInput } from "../types/transaction.types.js";
 
 export interface ITransactionService {
   create: (userId: string, input: CreateTransactionInput) => Promise<CreateTransactionResponse>;
   delete: () => Promise<void>;
   update: () => Promise<void>;
-  list: () => Promise<void>;
+  list: (userId: string, limit: number, offset: number, input?: ListTransactionInput) => Promise<{ items: TransactionResponse[]; total: number }>;
   getById: () => Promise<void>;
 }
 
@@ -139,8 +140,24 @@ export class TransactionService implements ITransactionService {
 
   };
 
-  public async list(): Promise<void> {
-
+  public async list(
+    userId: string, limit: number, offset: number, input?: ListTransactionInput,
+  ): Promise<{ items: TransactionResponse[]; total: number }> {
+    const { items, total } = await this.transactionRepo.findAll(userId, limit, offset, input);
+    return {
+      items: items.map(({ category, createdAt, updatedAt, ...transaction }) => ({
+        ...transaction,
+        category: category && {
+          id: category.id,
+          name: category.name,
+          parentId: category.parentId,
+          ...(category.categoryType === null ? {} : { type: category.categoryType }),
+        },
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString(),
+      })),
+      total,
+    };
   };
 
   public async getById(): Promise<void> {
