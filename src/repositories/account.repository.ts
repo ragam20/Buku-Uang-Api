@@ -30,7 +30,7 @@ export interface IAccountRepository {
   findTransferAccountsForUpdate(userId: string, ids: [string, string], executor: Pick<Database, "select">): Promise<TransferAccount[]>;
   adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
-  softDelete(userId: string, id: string): Promise<boolean>;
+  delete(userId: string, id: string): Promise<boolean>;
 }
 
 export class AccountRepository implements IAccountRepository {
@@ -134,8 +134,8 @@ export class AccountRepository implements IAccountRepository {
     });
   }
 
-  public async softDelete(userId: string, id: string): Promise<boolean> {
-    const [deleted] = await this.db.update(account).set({ deletedAt: new Date() })
+  public async delete(userId: string, id: string): Promise<boolean> {
+    const [deleted] = await this.db.delete(account)
       .where(activeAccount(userId, id))
       .returning({ id: account.id });
     return deleted !== undefined;
