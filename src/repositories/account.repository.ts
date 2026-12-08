@@ -1,5 +1,5 @@
 
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, currency, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
@@ -25,7 +25,7 @@ const accountWithCurrency = { account, currency: currencyFields };
 export interface IAccountRepository {
   findCurrency(code: string): Promise<AccountCurrency | undefined>;
   create(input: NewAccount): Promise<Account>;
-  list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountWithCurrency[]; total: number }>;
+  list(userId: string, limit: number, offset: number, nameOrder?: SortOrder, search?: string): Promise<{ items: AccountWithCurrency[]; total: number }>;
   findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
   findTransferAccountsForUpdate(userId: string, ids: [string, string], executor: Pick<Database, "select">): Promise<TransferAccount[]>;
   adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean>;
@@ -50,22 +50,25 @@ export class AccountRepository implements IAccountRepository {
     return created;
   }
 
-  public async list(userId: string, limit: number, offset: number, nameOrder?: SortOrder): Promise<{ items: AccountWithCurrency[]; total: number }> {
-    const active = activeAccounts(userId);
+  public async list(userId: string, limit: number, offset: number, nameOrder?: SortOrder, search?: string): Promise<{ items: AccountWithCurrency[]; total: number }> {
+    const normalizedName = sql`lower(${account.name})`;
+    const matchingAccounts = and(
+      activeAccounts(userId),
+      search ? sql<boolean>`strpos(${normalizedName}, lower(${search})) > 0` : undefined,
+    );
     const orderBy = [desc(account.createdAt), desc(account.id)];
     if (nameOrder !== undefined) {
-      const name = sql`lower(${account.name})`;
-      orderBy.unshift(nameOrder === "asc" ? asc(name) : desc(name));
+      orderBy.unshift(nameOrder === "asc" ? asc(normalizedName) : desc(normalizedName));
     }
 
     return this.db.transaction(async (tx) => {
       const items = await tx.select(accountWithCurrency).from(account)
         .innerJoin(currency, eq(account.currency_code, currency.code))
-        .where(active)
+        .where(matchingAccounts)
         .orderBy(...orderBy)
         .limit(limit)
         .offset(offset);
-      const [row] = await tx.select({ total: count() }).from(account).where(active);
+      const [row] = await tx.select({ total: count() }).from(account).where(matchingAccounts);
       if (!row) throw new Error("Account count returned no row");
       return { items, total: row.total };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
@@ -135,10 +138,26 @@ export class AccountRepository implements IAccountRepository {
   }
 
   public async delete(userId: string, id: string): Promise<boolean> {
-    const [deleted] = await this.db.delete(account)
-      .where(activeAccount(userId, id))
-      .returning({ id: account.id });
-    return deleted !== undefined;
+    return this.db.transaction(async (tx) => {
+      const target = activeAccount(userId, id);
+      const [locked] = await tx.select({ id: account.id })
+        .from(account).where(target).for("update");
+      if (!locked) return false;
+
+      const matchesAccount = eq(transaction.accountId, id);
+      const matchesSource = eq(transaction.sourceAccountId, id);
+      const matchesDestination = eq(transaction.destinationAccountId, id);
+
+      await tx.update(transaction).set({
+        accountId: sql`case when ${matchesAccount} then null else ${transaction.accountId} end`,
+        sourceAccountId: sql`case when ${matchesSource} then null else ${transaction.sourceAccountId} end`,
+        destinationAccountId: sql`case when ${matchesDestination} then null else ${transaction.destinationAccountId} end`,
+        updatedAt: transaction.updatedAt,
+      }).where(or(matchesAccount, matchesSource, matchesDestination));
+
+      await tx.delete(account).where(target);
+      return true;
+    });
   }
 }
 
