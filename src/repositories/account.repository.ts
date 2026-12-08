@@ -1,5 +1,5 @@
 
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, currency, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
@@ -30,7 +30,7 @@ export interface IAccountRepository {
   findTransferAccountsForUpdate(userId: string, ids: [string, string], executor: Pick<Database, "select">): Promise<TransferAccount[]>;
   adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
-  softDelete(userId: string, id: string): Promise<boolean>;
+  delete(userId: string, id: string): Promise<boolean>;
 }
 
 export class AccountRepository implements IAccountRepository {
@@ -137,11 +137,27 @@ export class AccountRepository implements IAccountRepository {
     });
   }
 
-  public async softDelete(userId: string, id: string): Promise<boolean> {
-    const [deleted] = await this.db.update(account).set({ deletedAt: new Date() })
-      .where(activeAccount(userId, id))
-      .returning({ id: account.id });
-    return deleted !== undefined;
+  public async delete(userId: string, id: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const target = activeAccount(userId, id);
+      const [locked] = await tx.select({ id: account.id })
+        .from(account).where(target).for("update");
+      if (!locked) return false;
+
+      const matchesAccount = eq(transaction.accountId, id);
+      const matchesSource = eq(transaction.sourceAccountId, id);
+      const matchesDestination = eq(transaction.destinationAccountId, id);
+
+      await tx.update(transaction).set({
+        accountId: sql`case when ${matchesAccount} then null else ${transaction.accountId} end`,
+        sourceAccountId: sql`case when ${matchesSource} then null else ${transaction.sourceAccountId} end`,
+        destinationAccountId: sql`case when ${matchesDestination} then null else ${transaction.destinationAccountId} end`,
+        updatedAt: transaction.updatedAt,
+      }).where(or(matchesAccount, matchesSource, matchesDestination));
+
+      await tx.delete(account).where(target);
+      return true;
+    });
   }
 }
 

@@ -49,7 +49,7 @@ export class AccountService implements IAccountService {
   }
 
   public async delete(userId: string, id: string): Promise<void> {
-    const deleted = await this.accountRepo.softDelete(userId, id);
+    const deleted = await this.accountRepo.delete(userId, id);
     if (!deleted) throw new HttpException(404, "Account not found");
   }
 }
