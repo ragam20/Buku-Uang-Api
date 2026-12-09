@@ -19,14 +19,14 @@ export const transaction = pgTable("transactions", {
 
   userId: uuid("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
   type: transactionTypeEnum("type").notNull(),
-  categoryId: uuid("category_id").references(() => category.id),
+  categoryId: uuid("category_id").references(() => category.id, { onDelete: "set null" }),
 
   // Transactions affecting one account
-  accountId: uuid("account_id").references(() => account.id),
+  accountId: uuid("account_id").references(() => account.id, { onDelete: "set null" }),
 
   // for Transfer
-  sourceAccountId: uuid("source_account_id").references(() => account.id),
-  destinationAccountId: uuid("destination_account_id").references(() => account.id),
+  sourceAccountId: uuid("source_account_id").references(() => account.id, { onDelete: "set null" }),
+  destinationAccountId: uuid("destination_account_id").references(() => account.id, { onDelete: "set null" }),
   relatedTransferId: uuid("related_transfer_id").references((): AnyPgColumn => transaction.id, { onDelete: "cascade" }),
 
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -35,10 +35,6 @@ export const transaction = pgTable("transactions", {
 },
   (table) => [
     check("transaction_amount_positive", sql`${table.amount} > 0`),
-    check(
-      "transactions_category_required",
-      sql`${table.categoryId} IS NOT NULL OR ${table.type} IN ('balance_adjustment', 'transfer')`,
-    ),
     check("transaction_destination_amount_positive", sql`${table.destinationAmount} IS NULL OR ${table.destinationAmount} > 0`),
     check(
       "transactions_different_accounts",

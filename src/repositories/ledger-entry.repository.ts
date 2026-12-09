@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/index.js";
 import { account, category, currency, ledgerEntries, transaction } from "../db/schema/index.js";
@@ -29,6 +29,7 @@ export type LedgerEntryRow = {
 export interface ILedgerEntryRepository {
   create(input: NewLedgerEntry, executor?: Pick<Database, "insert">): Promise<LedgerEntry>;
   list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryRow[]; total: number }>;
+  findByTxId: (transactionId: string, executor: Pick<Database, "select">) => Promise<LedgerEntry[]>;
 }
 
 export class LedgerEntryRepository implements ILedgerEntryRepository {
@@ -38,6 +39,12 @@ export class LedgerEntryRepository implements ILedgerEntryRepository {
     const [created] = await executor.insert(ledgerEntries).values(input).returning();
     if (!created) throw new Error("Ledger entry insert returned no row");
     return created;
+  }
+
+  public async findByTxId(transactionId: string, executor: Pick<Database, "select">): Promise<LedgerEntry[]> {
+    return executor.select().from(ledgerEntries)
+      .where(and(eq(ledgerEntries.transactionId, transactionId), isNull(ledgerEntries.deletedAt)))
+      .orderBy(asc(ledgerEntries.accountId));
   }
 
   public async list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryRow[]; total: number }> {

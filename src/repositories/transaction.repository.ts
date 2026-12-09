@@ -11,10 +11,10 @@ const rateUpperBound = "1000000000000000";
 export interface ITransactionRepository {
   create: (newTransaction: NewIncomeExpense | NewTransfer, executor?: Pick<Database, "insert">) => Promise<Transaction>;
   calculateTransfer(input: TransferCalculationInput, executor: Pick<Database, "execute">): Promise<TransferCalculation>;
-  delete: () => Promise<void>;
+  delete: (userId: string, transactionId: string, executor: Pick<Database, "delete">) => Promise<{ id: string } | undefined>;
   update: () => Promise<void>;
   findAll: (userId: string, limit: number, offset: number, input?: ListTransactionInput) => Promise<TransactionPage>;
-  findById: (userId: string, transactionId: string) => Promise<TransactionResult | undefined>;
+  findById: (userId: string, transactionId: string, executor?: Pick<Database, "select">) => Promise<TransactionResult | undefined>;
 }
 
 export class TransactionRepository implements ITransactionRepository {
@@ -52,7 +52,14 @@ export class TransactionRepository implements ITransactionRepository {
     return calculated;
   }
 
-  public async delete(): Promise<void> { };
+  public async delete(userId: string, transactionId: string, executor: Pick<Database, "delete">): Promise<{ id: string } | undefined> {
+    const [row] = await executor
+      .delete(transaction)
+      .where(and(eq(transaction.id, transactionId), eq(transaction.userId, userId), isNull(transaction.deletedAt)))
+      .returning({ id: transaction.id });
+    return row;
+  };
+
   public async update(): Promise<void> { };
 
   public async findAll(userId: string, limit: number, offset: number, input?: ListTransactionInput): Promise<TransactionPage> {
@@ -138,8 +145,8 @@ export class TransactionRepository implements ITransactionRepository {
     return { items, total };
   };
 
-  public async findById(userId: string, transactionId: string): Promise<TransactionResult | undefined> {
-    const [row] = await this.db.select({
+  public async findById(userId: string, transactionId: string, executor: Pick<Database, "select"> = this.db): Promise<TransactionResult | undefined> {
+    const [row] = await executor.select({
       id: transaction.id,
       name: transaction.name,
       description: transaction.description,

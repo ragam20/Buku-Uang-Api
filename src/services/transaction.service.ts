@@ -10,7 +10,7 @@ import type { CreateTransactionInput, TransactionResult } from "../types/transac
 
 export interface ITransactionService {
   create: (userId: string, input: CreateTransactionInput) => Promise<CreateTransactionResponse>;
-  delete: () => Promise<void>;
+  delete: (userId: string, transactionId: string) => Promise<{ id: string }>;
   update: () => Promise<void>;
   list: (userId: string, limit: number, offset: number, input?: ListTransactionInput) => Promise<{ items: TransactionResponse[]; total: number }>;
   getById: (userId: string, transactionId: string) => Promise<TransactionResponse>;
@@ -131,8 +131,43 @@ export class TransactionService implements ITransactionService {
     });
   }
 
-  public async delete(): Promise<void> {
+  public async delete(userId: string, transactionId: string): Promise<{ id: string }> {
+    return this.db.transaction(async (tx) => {
+      // Confirm the caller owns the transaction before reading its ledger.
+      const transaction = await this.transactionRepo.findById(userId, transactionId, tx);
+      if (!transaction) {
+        throw new HttpException(404, "Transaction not found");
+      }
 
+      // Skip balance reversal if none of the linked accounts are still active.
+      const accounts = [transaction.account, transaction.sourceAccount, transaction.destinationAccount];
+      const activeAccountIds = accounts.filter((account) => account !== null).map((account) => account.id);
+      if (activeAccountIds.length > 0) {
+        // Check that every active account has a ledger entry before changing any balance.
+        const ledgerEntries = await this.ledgerRepo.findByTxId(transaction.id, tx);
+        const ledgerAccountIds = new Set(ledgerEntries.map(({ accountId }) => accountId));
+        if (activeAccountIds.some((accountId) => !ledgerAccountIds.has(accountId))) {
+          throw new HttpException(404, "Ledger Entry not found");
+        }
+
+        // Undo each original posting for the active accounts.
+        const entriesToReverse = ledgerEntries.filter(({ accountId }) => activeAccountIds.includes(accountId));
+        for (const { accountId, amount } of entriesToReverse) {
+          const delta = amount.startsWith("-") ? amount.slice(1) : `-${amount}`;
+          const updated = await this.accountRepo.adjustBalance(userId, accountId, delta, tx);
+          if (!updated) {
+            throw new HttpException(500, "Failed to adjust account balance.");
+          }
+        }
+      }
+
+      // Deleting the transaction cascades to any remaining ledger entries.
+      const deleted = await this.transactionRepo.delete(userId, transactionId, tx);
+      if (!deleted) {
+        throw new HttpException(404, "Transaction not found");
+      }
+      return deleted;
+    });
   };
 
   public async update(): Promise<void> {

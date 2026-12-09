@@ -3,7 +3,6 @@ import { createTransactionRequest, listTransactionQuerySchema, transactionParams
 import type { ITransactionService } from "../services/transaction.service.js";
 import { successResponse } from "../responses/base.response.js";
 import { getPaginationMeta, parsePagination } from "../utils/http.utils.js";
-import { HttpException } from "../exceptions/http.execption.js";
 
 export class TransactionController {
   constructor(private readonly transactionService: ITransactionService) { }
@@ -14,7 +13,11 @@ export class TransactionController {
     res.status(200).json(successResponse(createResult));
   };
 
-  delete = async () => { };
+  delete = async (req: Request, res: Response) => {
+    const { id: transactionId } = transactionParamsSchema.parse(req.params);
+    const deleteResult = await this.transactionService.delete(res.locals.userId, transactionId);
+    res.status(200).json(successResponse(deleteResult));
+  };
 
   update = async () => { };
 
