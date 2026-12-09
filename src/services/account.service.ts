@@ -37,7 +37,7 @@ export class AccountService implements IAccountService {
   }
 
   public async findById(userId: string, id: string): Promise<AccountResponse> {
-    const row = await this.accountRepo.findById(userId, id);
+    const row = await this.accountRepo.findByIdWithCurrency(userId, id);
     if (!row) throw new HttpException(404, "Account not found");
     return toAccountResponse(row.account, row.currency);
   }

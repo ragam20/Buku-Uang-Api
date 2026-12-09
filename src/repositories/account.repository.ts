@@ -1,5 +1,5 @@
 
-import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, currency, transaction } from "../db/schema/index.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
@@ -26,8 +26,9 @@ export interface IAccountRepository {
   findCurrency(code: string): Promise<AccountCurrency | undefined>;
   create(input: NewAccount): Promise<Account>;
   list(userId: string, limit: number, offset: number, nameOrder?: SortOrder, search?: string): Promise<{ items: AccountWithCurrency[]; total: number }>;
-  findById(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
+  findByIdWithCurrency(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
   findTransferAccountsForUpdate(userId: string, ids: [string, string], executor: Pick<Database, "select">): Promise<TransferAccount[]>;
+  findById(userId: string, id: string): Promise<Account | undefined>;
   adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
   delete(userId: string, id: string): Promise<boolean>;
@@ -74,10 +75,16 @@ export class AccountRepository implements IAccountRepository {
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 
-  public async findById(userId: string, id: string): Promise<AccountWithCurrency | undefined> {
+  public async findByIdWithCurrency(userId: string, id: string): Promise<AccountWithCurrency | undefined> {
     const [row] = await this.db.select(accountWithCurrency).from(account)
       .innerJoin(currency, eq(account.currency_code, currency.code))
       .where(activeAccount(userId, id));
+    return row;
+  }
+
+  public async findById(userId: string, id: string): Promise<Account | undefined> {
+    const [row] = await this.db.select().from(account)
+      .where(and(eq(account.id, id), eq(account.userId, userId), isNotNull(account.deletedAt)))
     return row;
   }
 
