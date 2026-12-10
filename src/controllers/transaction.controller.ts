@@ -1,5 +1,5 @@
 import type { Request, RequestHandler, Response } from "express";
-import { createTransactionRequest, listTransactionQuerySchema, transactionParamsSchema } from "../requests/transaction.request.js";
+import { createTransactionRequest, listTransactionQuerySchema, transactionParamsSchema, updateTransactionRequest } from "../requests/transaction.request.js";
 import type { ITransactionService } from "../services/transaction.service.js";
 import { successResponse } from "../responses/base.response.js";
 import { getPaginationMeta, parsePagination } from "../utils/http.utils.js";
@@ -19,7 +19,12 @@ export class TransactionController {
     res.status(200).json(successResponse(deleteResult));
   };
 
-  update = async () => { };
+  update: RequestHandler = async (req: Request, res: Response) => {
+    const { id } = transactionParamsSchema.parse(req.params);
+    const input = updateTransactionRequest.parse(req.body);
+    await this.transactionService.update(res.locals.userId, id, input);
+    res.status(204).end();
+  };
 
   list = async (req: Request, res: Response) => {
     const pagination = parsePagination(req.query, 5);

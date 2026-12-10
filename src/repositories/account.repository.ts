@@ -8,7 +8,7 @@ import type { ILedgerEntryRepository } from "./ledger-entry.repository.js";
 
 type NewAccount = Pick<Account, "userId" | "name" | "initialBalance" | "currentBalance" | "currency_code">;
 type AccountWithCurrency = { account: Account; currency: AccountCurrency };
-type TransferAccount = Pick<Account, "id" | "currentBalance"> & {
+export type LockedAccount = Pick<Account, "id" | "currentBalance"> & {
   currencyCode: string;
   decimalPlaces: number | null;
 };
@@ -27,9 +27,10 @@ export interface IAccountRepository {
   create(input: NewAccount): Promise<Account>;
   list(userId: string, limit: number, offset: number, nameOrder?: SortOrder, search?: string): Promise<{ items: AccountWithCurrency[]; total: number }>;
   findByIdWithCurrency(userId: string, id: string): Promise<AccountWithCurrency | undefined>;
-  findTransferAccountsForUpdate(userId: string, ids: [string, string], executor: Pick<Database, "select">): Promise<TransferAccount[]>;
+  findAccountsForUpdate(userId: string, ids: string[], executor: Pick<Database, "select">): Promise<LockedAccount[]>;
   findById(userId: string, id: string): Promise<Account | undefined>;
   adjustBalance(userId: string, id: string, delta: string, executor: Pick<Database, "update">): Promise<boolean>;
+  replacePosting(userId: string, id: string, oldAmount: string, newAmount: string, executor: Pick<Database, "update">): Promise<boolean>;
   update(userId: string, id: string, changes: AccountChanges): Promise<AccountWithCurrency | undefined>;
   delete(userId: string, id: string): Promise<boolean>;
 }
@@ -88,11 +89,13 @@ export class AccountRepository implements IAccountRepository {
     return row;
   }
 
-  public async findTransferAccountsForUpdate(
+  public async findAccountsForUpdate(
     userId: string,
-    ids: [string, string],
+    ids: string[],
     executor: Pick<Database, "select">,
-  ): Promise<TransferAccount[]> {
+  ): Promise<LockedAccount[]> {
+    if (ids.length === 0) return [];
+
     return executor.select({
       id: account.id,
       currentBalance: account.currentBalance,
@@ -109,6 +112,18 @@ export class AccountRepository implements IAccountRepository {
     const [updated] = await executor.update(account)
       .set({ currentBalance: sql`${account.currentBalance} + ${delta}::numeric` })
       .where(activeAccount(userId, id))
+      .returning({ id: account.id });
+    return updated !== undefined;
+  }
+
+  public async replacePosting(
+    userId: string, id: string, oldAmount: string, newAmount: string, executor: Pick<Database, "update">,
+  ): Promise<boolean> {
+    // Only the final balance has to fit the account column's NUMERIC(20, 4).
+    const balance = sql`${account.currentBalance} - ${oldAmount}::numeric + ${newAmount}::numeric`;
+    const [updated] = await executor.update(account)
+      .set({ currentBalance: balance })
+      .where(and(activeAccount(userId, id), sql`abs(${balance}) < 10000000000000000::numeric`))
       .returning({ id: account.id });
     return updated !== undefined;
   }

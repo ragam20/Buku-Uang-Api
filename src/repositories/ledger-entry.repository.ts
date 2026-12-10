@@ -30,6 +30,7 @@ export interface ILedgerEntryRepository {
   create(input: NewLedgerEntry, executor?: Pick<Database, "insert">): Promise<LedgerEntry>;
   list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryRow[]; total: number }>;
   findByTxId: (transactionId: string, executor: Pick<Database, "select">) => Promise<LedgerEntry[]>;
+  deleteByTxId(transactionId: string, executor: Pick<Database, "delete">): Promise<void>;
 }
 
 export class LedgerEntryRepository implements ILedgerEntryRepository {
@@ -45,6 +46,10 @@ export class LedgerEntryRepository implements ILedgerEntryRepository {
     return executor.select().from(ledgerEntries)
       .where(and(eq(ledgerEntries.transactionId, transactionId), isNull(ledgerEntries.deletedAt)))
       .orderBy(asc(ledgerEntries.accountId));
+  }
+
+  public async deleteByTxId(transactionId: string, executor: Pick<Database, "delete">): Promise<void> {
+    await executor.delete(ledgerEntries).where(eq(ledgerEntries.transactionId, transactionId));
   }
 
   public async list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryRow[]; total: number }> {

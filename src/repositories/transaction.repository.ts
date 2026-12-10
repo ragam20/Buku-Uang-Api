@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, exists, ilike, isNull, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
 import { account, category, transaction } from "../db/schema/index.js";
-import type { NewIncomeExpense, NewTransfer, Transaction, TransactionPage, TransactionResult, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
+import type { NewIncomeExpense, NewTransfer, Transaction, TransactionChanges, TransactionPage, TransactionResult, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
 import type { ListTransactionInput } from "../requests/transaction.request.js";
 import { destinationAccount, sourceAccount } from "../db/schema/transactions.js";
 
@@ -12,7 +12,8 @@ export interface ITransactionRepository {
   create: (newTransaction: NewIncomeExpense | NewTransfer, executor?: Pick<Database, "insert">) => Promise<Transaction>;
   calculateTransfer(input: TransferCalculationInput, executor: Pick<Database, "execute">): Promise<TransferCalculation>;
   delete: (userId: string, transactionId: string, executor: Pick<Database, "delete">) => Promise<{ id: string } | undefined>;
-  update: () => Promise<void>;
+  update(userId: string, transactionId: string, changes: TransactionChanges, executor: Pick<Database, "update">): Promise<void>;
+  findForWrite(userId: string, transactionId: string, executor: Pick<Database, "select">, lock?: boolean): Promise<Transaction | undefined>;
   findAll: (userId: string, limit: number, offset: number, input?: ListTransactionInput) => Promise<TransactionPage>;
   findById: (userId: string, transactionId: string, executor?: Pick<Database, "select">) => Promise<TransactionResult | undefined>;
 }
@@ -27,9 +28,13 @@ export class TransactionRepository implements ITransactionRepository {
   };
 
   public async calculateTransfer(
-    { amount, rate, sourceScale, destinationScale, sourceBalance, destinationBalance }: TransferCalculationInput,
+    { amount, rate, sourceScale, destinationScale, balances }: TransferCalculationInput,
     executor: Pick<Database, "execute">,
   ): Promise<TransferCalculation> {
+    const balancesFit = balances ? sql`
+      abs(${balances.source}::numeric - amount) < ${amountUpperBound}::numeric
+        AND abs(${balances.destination}::numeric + received) < ${amountUpperBound}::numeric
+    ` : sql`true`;
     const { rows: [calculated] } = await executor.execute<TransferCalculation>(sql`
       WITH input AS (
         SELECT ${amount}::numeric AS amount, ${rate}::numeric AS rate
@@ -44,8 +49,7 @@ export class TransactionRepository implements ITransactionRepository {
         rate = 1 AS "rateIsOne",
         received::text AS "destinationAmount",
         received > 0 AND received < ${amountUpperBound}::numeric AS "validDestinationAmount",
-        abs(${sourceBalance}::numeric - amount) < ${amountUpperBound}::numeric
-          AND abs(${destinationBalance}::numeric + received) < ${amountUpperBound}::numeric AS "balancesFit"
+        ${balancesFit} AS "balancesFit"
       FROM converted
     `);
     if (!calculated) throw new Error("Transfer calculation returned no row");
@@ -55,12 +59,24 @@ export class TransactionRepository implements ITransactionRepository {
   public async delete(userId: string, transactionId: string, executor: Pick<Database, "delete">): Promise<{ id: string } | undefined> {
     const [row] = await executor
       .delete(transaction)
-      .where(and(eq(transaction.id, transactionId), eq(transaction.userId, userId), isNull(transaction.deletedAt)))
+      .where(activeTransaction(userId, transactionId))
       .returning({ id: transaction.id });
     return row;
   };
 
-  public async update(): Promise<void> { };
+  public async update(
+    userId: string, transactionId: string, changes: TransactionChanges, executor: Pick<Database, "update">,
+  ): Promise<void> {
+    await executor.update(transaction).set(changes).where(activeTransaction(userId, transactionId));
+  }
+
+  public async findForWrite(
+    userId: string, transactionId: string, executor: Pick<Database, "select">, lock = false,
+  ): Promise<Transaction | undefined> {
+    const query = executor.select().from(transaction).where(activeTransaction(userId, transactionId));
+    const [row] = await (lock ? query.for("update") : query);
+    return row;
+  }
 
   public async findAll(userId: string, limit: number, offset: number, input?: ListTransactionInput): Promise<TransactionPage> {
     const order = input?.sortBy === "desc" ? desc : asc;
@@ -196,12 +212,12 @@ export class TransactionRepository implements ITransactionRepository {
       .leftJoin(destinationAccount, and(
         eq(destinationAccount.id, transaction.destinationAccountId), eq(destinationAccount.userId, userId), isNull(destinationAccount.deletedAt),
       ))
-      .where(and(
-        eq(transaction.id, transactionId),
-        eq(transaction.userId, userId),
-        isNull(transaction.deletedAt),
-      ));
+      .where(activeTransaction(userId, transactionId));
 
     return row;
   };
+}
+
+function activeTransaction(userId: string, transactionId: string) {
+  return and(eq(transaction.id, transactionId), eq(transaction.userId, userId), isNull(transaction.deletedAt));
 }

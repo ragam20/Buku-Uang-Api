@@ -6,6 +6,10 @@ import type { Account } from "./account.types.js";
 
 export type Transaction = typeof transaction.$inferSelect;
 export type NewTransaction = typeof transaction.$inferInsert;
+export type TransactionChanges = Partial<Pick<Transaction,
+  "name" | "description" | "transactionDate" | "categoryId" | "amount" | "accountId"
+  | "sourceAccountId" | "destinationAccountId" | "appliedExchangeRate" | "destinationAmount"
+>>;
 
 export type CreateTransactionInput = z.input<typeof createTransactionRequest>;
 
@@ -28,8 +32,7 @@ export type TransferCalculationInput = {
   rate: string;
   sourceScale: number;
   destinationScale: number;
-  sourceBalance: string;
-  destinationBalance: string;
+  balances?: { source: string; destination: string };
 };
 
 export type TransferCalculation = {
