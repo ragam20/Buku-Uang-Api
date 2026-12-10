@@ -1,8 +1,7 @@
-import { and, asc, count, desc, eq, gte, ilike, isNull, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/index.js";
 import { account, category, currency, ledgerEntries, transaction } from "../db/schema/index.js";
-import type { ListLedgerEntriesInput } from "../requests/ledger-entry.request.js";
 import type { Account, AccountCurrency } from "../types/account.types.js";
 import type { Category } from "../types/category.types.js";
 import type { LedgerEntry, NewLedgerEntry } from "../types/ledger-entry.types.js";
@@ -29,7 +28,7 @@ export type LedgerEntryRow = {
 
 export interface ILedgerEntryRepository {
   create(input: NewLedgerEntry, executor?: Pick<Database, "insert">): Promise<LedgerEntry>;
-  list(userId: string, limit: number, offset: number, input: ListLedgerEntriesInput): Promise<{ items: LedgerEntryRow[]; total: number }>;
+  list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryRow[]; total: number }>;
   findByTxId: (transactionId: string, executor: Pick<Database, "select">) => Promise<LedgerEntry[]>;
   deleteByTxId(transactionId: string, executor: Pick<Database, "delete">): Promise<void>;
 }
@@ -49,23 +48,12 @@ export class LedgerEntryRepository implements ILedgerEntryRepository {
       .orderBy(asc(ledgerEntries.accountId));
   }
 
-  public async list(
-    userId: string,
-    limit: number,
-    offset: number,
-    { fromDate, toDate, type, search, sortBy }: ListLedgerEntriesInput,
-  ): Promise<{ items: LedgerEntryRow[]; total: number }> {
-    const escapedSearch = search?.replace(/[\\%_]/g, "\\$&");
-    const filters = and(
-      eq(account.userId, userId),
-      eq(transaction.userId, userId),
-      isNull(ledgerEntries.deletedAt),
-      fromDate ? gte(transaction.transactionDate, fromDate) : undefined,
-      toDate ? lte(transaction.transactionDate, toDate) : undefined,
-      type ? eq(transaction.type, type) : undefined,
-      escapedSearch ? ilike(account.name, "%" + escapedSearch + "%") : undefined,
-    );
-    const order = sortBy === "asc" ? asc : desc;
+  public async deleteByTxId(transactionId: string, executor: Pick<Database, "delete">): Promise<void> {
+    await executor.delete(ledgerEntries).where(eq(ledgerEntries.transactionId, transactionId));
+  }
+
+  public async list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryRow[]; total: number }> {
+    const ownedEntries = and(eq(account.userId, userId), eq(transaction.userId, userId), isNull(ledgerEntries.deletedAt));
     return this.db.transaction(async (tx) => {
       const items = await tx.select({
         entry: {
@@ -129,15 +117,14 @@ export class LedgerEntryRepository implements ILedgerEntryRepository {
         .leftJoin(sourceCurrency, eq(sourceAccount.currency_code, sourceCurrency.code))
         .leftJoin(destinationAccount, and(eq(transaction.destinationAccountId, destinationAccount.id), eq(destinationAccount.userId, userId)))
         .leftJoin(destinationCurrency, eq(destinationAccount.currency_code, destinationCurrency.code))
-        .where(filters)
-        .orderBy(order(transaction.transactionDate), order(ledgerEntries.createdAt), order(ledgerEntries.id))
+        .where(ownedEntries)
+        .orderBy(desc(ledgerEntries.createdAt), desc(ledgerEntries.id))
         .limit(limit)
         .offset(offset);
       const [row] = await tx.select({ total: count() }).from(ledgerEntries)
         .innerJoin(account, eq(ledgerEntries.accountId, account.id))
-        .innerJoin(currency, eq(account.currency_code, currency.code))
         .innerJoin(transaction, eq(ledgerEntries.transactionId, transaction.id))
-        .where(filters);
+        .where(ownedEntries);
       if (!row) throw new Error("Ledger entry count returned no row");
       return { items, total: row.total };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
