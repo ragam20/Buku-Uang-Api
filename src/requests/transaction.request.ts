@@ -55,6 +55,29 @@ export const createTransactionRequest = z.discriminatedUnion(
   [incomeExpenseSchema, transferSchema],
 );
 
+export const updateTransactionRequest = z.strictObject({
+  name: commonFields.shape.name.optional(),
+  description: commonFields.shape.description.unwrap().nullable().optional(),
+  date: commonFields.shape.date.refine((date) => !date.startsWith("0000-"), "Year must be at least 0001")
+    .refine((date) => date <= new Date().toISOString().slice(0, 10), "Date must not be in the future")
+    .optional(),
+  categoryId: transferAccountId.nullable().optional(),
+  accountId: transferAccountId.optional(),
+  sourceAccountId: transferAccountId.optional(),
+  destinationAccountId: transferAccountId.optional(),
+  amount: z.string().trim()
+    .regex(/^(?:\d{1,16}(?:\.\d{0,4})?|\.\d{1,4})$/, "Enter a positive decimal amount with up to 4 fractional digits")
+    .regex(/[1-9]/, "Amount must be greater than zero")
+    .refine((amount) => {
+      const [whole = "", fraction = ""] = amount.split(".");
+      const digits = whole.replace(/^0+/, "");
+      return digits.length < 10 || (digits === "1000000000" && !/[1-9]/.test(fraction));
+    }, maxAmountMessage)
+    .optional(),
+});
+
+export type UpdateTransactionInput = z.infer<typeof updateTransactionRequest>;
+
 const transactionTypeName = z.enum(transactionTypeEnum.enumValues);
 
 export const listTransactionQuerySchema = z.object({

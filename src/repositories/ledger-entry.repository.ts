@@ -31,6 +31,7 @@ export interface ILedgerEntryRepository {
   create(input: NewLedgerEntry, executor?: Pick<Database, "insert">): Promise<LedgerEntry>;
   list(userId: string, limit: number, offset: number, input: ListLedgerEntriesInput): Promise<{ items: LedgerEntryRow[]; total: number }>;
   findByTxId: (transactionId: string, executor: Pick<Database, "select">) => Promise<LedgerEntry[]>;
+  deleteByTxId(transactionId: string, executor: Pick<Database, "delete">): Promise<void>;
 }
 
 export class LedgerEntryRepository implements ILedgerEntryRepository {
