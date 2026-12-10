@@ -1,11 +1,10 @@
 import type { ILedgerEntryRepository, LedgerEntryRow } from "../repositories/ledger-entry.repository.js";
-import type { ListLedgerEntriesInput } from "../requests/ledger-entry.request.js";
 import type { LedgerAccountResponse, LedgerEntryResponse } from "../responses/ledger.response.js";
 import type { LedgerEntry, NewLedgerEntry } from "../types/ledger-entry.types.js";
 
 export interface ILedgerEntryService {
   create(input: NewLedgerEntry): Promise<LedgerEntry>;
-  list(userId: string, limit: number, offset: number, input: ListLedgerEntriesInput): Promise<{ items: LedgerEntryResponse[]; total: number }>;
+  list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryResponse[]; total: number }>;
 }
 
 export class LedgerEntryService implements ILedgerEntryService {
@@ -15,8 +14,8 @@ export class LedgerEntryService implements ILedgerEntryService {
     return this.ledgerEntryRepo.create(input);
   }
 
-  public async list(userId: string, limit: number, offset: number, input: ListLedgerEntriesInput): Promise<{ items: LedgerEntryResponse[]; total: number }> {
-    const { items, total } = await this.ledgerEntryRepo.list(userId, limit, offset, input);
+  public async list(userId: string, limit: number, offset: number): Promise<{ items: LedgerEntryResponse[]; total: number }> {
+    const { items, total } = await this.ledgerEntryRepo.list(userId, limit, offset);
     return { items: items.map(toLedgerEntryResponse), total };
   }
 }
