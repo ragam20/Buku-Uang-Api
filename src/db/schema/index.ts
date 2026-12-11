@@ -8,7 +8,8 @@ export { accountType } from "./account_types.js";
 export { ledgerEntries } from "./ledger_entries.js";
 export { category } from "./categories.js";
 export { categoryTypeEnum } from "./category_types.js";
-export { budget } from "./budgets.js";
+export { budget, budgetPeriodTypeEnum, budgetScopeEnum } from "./budgets.js";
+export { budgetCategory } from "./budget_categories.js";
 export { currency } from "./currencies.js";
 export { exchangeRate } from "./exchange_rates.js"
 export { userSesssion } from "./user_sessions.js";

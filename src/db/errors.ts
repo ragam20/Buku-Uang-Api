@@ -62,11 +62,11 @@ const constraintErrors = new Map<string, {
     fields: ["balance"],
     message: "Initial balance must be zero or greater.",
   }],
-  ["23514:budgets:budget_limit_must_greater_than_zero", {
+  ["23514:budgets:budget_amount_positive", {
     status: 422,
-    code: "BUDGET_LIMIT_NOT_POSITIVE",
-    fields: ["limit"],
-    message: "Budget limit must be greater than zero.",
+    code: "BUDGET_AMOUNT_NOT_POSITIVE",
+    fields: ["amount"],
+    message: "Budget amount must be greater than zero.",
   }],
   ["23514:exchange_rates:exchange_rates_positive_rate", {
     status: 422,
