@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { createBudgetSchema, listBudgetSchema } from "../requests/budget.request.js";
+import { budgetDetailQuerySchema, budgetIdSchema, createBudgetSchema, listBudgetSchema } from "../requests/budget.request.js";
 import { successResponse } from "../responses/base.response.js";
 import type { IBudgetService } from "../services/budget.service.js";
 import { getPaginationMeta, parsePagination } from "../utils/http.utils.js";
@@ -18,5 +18,12 @@ export class BudgetController {
     const input = listBudgetSchema.parse(req.query);
     const { items, total } = await this.budgetService.list(res.locals.userId, pagination.limit, pagination.offset, input);
     res.status(200).json(successResponse(items, { pagination: getPaginationMeta(pagination, total) }));
+  };
+
+  findById: RequestHandler = async (req, res) => {
+    const { id } = budgetIdSchema.parse(req.params);
+    const { timezone } = budgetDetailQuerySchema.parse(req.query);
+    const budget = await this.budgetService.findById(res.locals.userId, id, timezone);
+    res.status(200).json(successResponse(budget));
   };
 }

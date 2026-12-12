@@ -64,7 +64,13 @@ const timeZone = z.string().refine((value) => {
   }
 }, "Enter a valid IANA timezone");
 
-export const listBudgetSchema = z.object({
+export const budgetIdSchema = z.object({ id: z.uuid() });
+
+export const budgetDetailQuerySchema = z.object({
+  timezone: timeZone.default("Asia/Jakarta"),
+});
+
+export const listBudgetSchema = budgetDetailQuerySchema.extend({
   search: z.string().trim()
     .refine((search) => !search.includes("\0"), "Search must not contain null characters").optional(),
   status: z.enum(budgetStatuses).optional(),
@@ -74,7 +80,6 @@ export const listBudgetSchema = z.object({
   startDate: calendarDate.optional(),
   endDate: calendarDate.optional(),
   categoryId: z.uuid().optional(),
-  timezone: timeZone.default("Asia/Jakarta"),
 }).refine(({ startDate, endDate }) => startDate === undefined || endDate === undefined || startDate <= endDate, {
   path: ["endDate"],
   message: "End date must be on or after start date",

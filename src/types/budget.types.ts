@@ -25,7 +25,9 @@ export type BudgetMetrics = {
 
 export type BudgetFilters = Omit<ListBudgetInput, "timezone">;
 
+export type BudgetWithMetrics = Omit<Budget, "userId"> & BudgetMetrics & { categoryIds: string[] };
+
 export type BudgetPage = {
-  items: (Omit<Budget, "userId"> & BudgetMetrics & { categoryIds: string[] })[];
+  items: BudgetWithMetrics[];
   total: number;
 };

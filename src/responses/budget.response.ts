@@ -9,3 +9,4 @@ export type CreateBudgetResponse = Pick<Budget,
 };
 
 export type ListBudgetResponse = CreateBudgetResponse & BudgetMetrics;
+export type BudgetDetailResponse = ListBudgetResponse;

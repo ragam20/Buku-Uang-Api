@@ -1,11 +1,13 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IBudgetRepository } from "../repositories/budget.repository.js";
 import type { CreateBudgetInput, ListBudgetInput } from "../requests/budget.request.js";
-import type { CreateBudgetResponse, ListBudgetResponse } from "../responses/budget.response.js";
+import type { BudgetDetailResponse, CreateBudgetResponse, ListBudgetResponse } from "../responses/budget.response.js";
+import type { BudgetWithMetrics } from "../types/budget.types.js";
 
 export interface IBudgetService {
   create(userId: string, input: CreateBudgetInput): Promise<CreateBudgetResponse>;
   list(userId: string, limit: number, offset: number, input: ListBudgetInput): Promise<{ items: ListBudgetResponse[]; total: number }>;
+  findById(userId: string, id: string, timezone: string): Promise<BudgetDetailResponse>;
 }
 
 export class BudgetService implements IBudgetService {
@@ -48,24 +50,34 @@ export class BudgetService implements IBudgetService {
   }
 
   public async list(userId: string, limit: number, offset: number, { timezone, ...filters }: ListBudgetInput): Promise<{ items: ListBudgetResponse[]; total: number }> {
-    const dateParts = new Intl.DateTimeFormat("en", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts();
-    const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
-    const { items, total } = await this.budgetRepo.list(userId, limit, offset, `${year}-${month}-${day}`, filters);
-
-    return {
-      total,
-      items: items.map(({ createdAt, updatedAt, ...item }) => ({
-        ...item,
-        createdAt: createdAt.toISOString(),
-        updatedAt: updatedAt.toISOString(),
-      })),
-    };
+    const { items, total } = await this.budgetRepo.list(userId, limit, offset, getToday(timezone), filters);
+    return { items: items.map(toBudgetMetricsResponse), total };
   }
+
+  public async findById(userId: string, id: string, timezone: string): Promise<BudgetDetailResponse> {
+    const budget = await this.budgetRepo.findById(userId, id, getToday(timezone));
+    if (!budget) throw new HttpException(404, "Budget not found");
+    return toBudgetMetricsResponse(budget);
+  }
+}
+
+function getToday(timezone: string): string {
+  const dateParts = new Intl.DateTimeFormat("en", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts();
+  const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
+  return `${year}-${month}-${day}`;
+}
+
+function toBudgetMetricsResponse({ createdAt, updatedAt, ...budget }: BudgetWithMetrics): BudgetDetailResponse {
+  return {
+    ...budget,
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt.toISOString(),
+  };
 }
 
 function getEndDate(startDate: string, periodType: Exclude<CreateBudgetInput["periodType"], "custom">): string {
