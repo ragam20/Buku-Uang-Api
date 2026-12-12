@@ -1,15 +1,11 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, exists, getTableColumns, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "../db/index.js";
-import { budget, budgetCategory, category, currency } from "../db/schema/index.js";
-import type { Budget } from "../types/budget.types.js";
-
-type NewBudget = Pick<Budget,
-  "userId" | "name" | "description" | "scope" | "amount" | "currency" | "periodType" | "startDate" | "endDate"
->;
-type CreateBudgetResult = Budget | "unsupported-currency" | "invalid-categories" | "duplicate";
+import { account, budget, budgetCategory, category, currency, transaction } from "../db/schema/index.js";
+import type { BudgetFilters, BudgetMetrics, BudgetPage, CreateBudgetResult, NewBudget } from "../types/budget.types.js";
 
 export interface IBudgetRepository {
   create(input: NewBudget, categoryIds: string[]): Promise<CreateBudgetResult>;
+  list(userId: string, limit: number, offset: number, today: string, filters: BudgetFilters): Promise<BudgetPage>;
 }
 
 export class BudgetRepository implements IBudgetRepository {
@@ -66,5 +62,112 @@ export class BudgetRepository implements IBudgetRepository {
       }
       return created;
     }, { isolationLevel: "read committed" });
+  }
+
+  public async list(userId: string, limit: number, offset: number, today: string, filters: BudgetFilters): Promise<BudgetPage> {
+    return this.db.transaction(async (tx) => {
+      const status = sql<BudgetMetrics["status"]>`CASE
+        WHEN ${today}::date < ${budget.startDate} THEN 'upcoming'
+        WHEN ${today}::date > ${budget.endDate} THEN 'completed'
+        ELSE 'active'
+      END`;
+      const matchesBudget = and(
+        eq(budget.userId, userId),
+        filters.search ? sql`strpos(lower(${budget.name}), lower(${filters.search})) > 0` : undefined,
+        filters.status ? eq(status, filters.status) : undefined,
+        filters.scope ? eq(budget.scope, filters.scope) : undefined,
+        filters.currency ? eq(budget.currency, filters.currency) : undefined,
+        filters.startDate ? gte(budget.endDate, filters.startDate) : undefined,
+        filters.endDate ? lte(budget.startDate, filters.endDate) : undefined,
+        filters.categoryId ? exists(tx.select({ id: budgetCategory.categoryId }).from(budgetCategory).where(and(
+          eq(budgetCategory.budgetId, budget.id), eq(budgetCategory.categoryId, filters.categoryId),
+        ))) : undefined,
+      );
+
+      const candidateQuery = tx.select({ ...getTableColumns(budget), status: status.as("status") })
+        .from(budget).where(matchesBudget).$dynamic();
+      if (filters.financialStatus === undefined) {
+        candidateQuery.orderBy(desc(budget.createdAt), desc(budget.id)).limit(limit).offset(offset);
+      }
+      const candidates = candidateQuery.as("budget_candidates");
+
+      const expenseTotals = tx.select({
+        spentAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (
+          WHERE ${account.currency_code} = ${candidates.currency}
+        ), 0)`.as("spent_amount"),
+        calculationComplete: sql<boolean>`COUNT(*) FILTER (
+          WHERE ${account.currency_code} IS DISTINCT FROM ${candidates.currency}
+        ) = 0`.as("calculation_complete"),
+      }).from(transaction)
+        .leftJoin(account, and(eq(account.id, transaction.accountId), eq(account.userId, transaction.userId)))
+        .where(and(
+          eq(transaction.userId, candidates.userId),
+          eq(transaction.type, "expense"),
+          isNull(transaction.deletedAt),
+          gte(transaction.transactionDate, candidates.startDate),
+          lte(transaction.transactionDate, candidates.endDate),
+          or(eq(candidates.scope, "overall"), exists(tx.select({ id: budgetCategory.categoryId }).from(budgetCategory)
+            .where(and(eq(budgetCategory.budgetId, candidates.id), eq(budgetCategory.categoryId, transaction.categoryId))))),
+        )).as("expense_totals");
+
+      const spent = expenseTotals.spentAmount;
+      const remaining = sql`${candidates.amount} - ${spent}`;
+      const daysRemaining = sql<number>`GREATEST(${candidates.endDate} - GREATEST(${today}::date, ${candidates.startDate}) + 1, 0)`;
+      const metrics = tx.$with("budget_metrics").as(tx.select({
+        id: candidates.id,
+        name: candidates.name,
+        description: candidates.description,
+        scope: candidates.scope,
+        amount: candidates.amount,
+        currency: candidates.currency,
+        periodType: candidates.periodType,
+        startDate: candidates.startDate,
+        endDate: candidates.endDate,
+        createdAt: candidates.createdAt,
+        updatedAt: candidates.updatedAt,
+        status: candidates.status,
+        financialStatus: sql<BudgetMetrics["financialStatus"]>`CASE
+          WHEN ${spent} * 5 < ${candidates.amount} * 4 THEN 'on_track'
+          WHEN ${spent} < ${candidates.amount} THEN 'warning'
+          WHEN ${spent} = ${candidates.amount} THEN 'reached'
+          ELSE 'over_budget'
+        END`.as("financial_status"),
+        spentAmount: sql<string>`ROUND(${spent}, 4)::text`.as("spent_amount"),
+        remainingAmount: sql<string>`ROUND(${remaining}, 4)::text`.as("remaining_amount"),
+        usagePercentage: sql<string>`ROUND(${spent} * 100 / ${candidates.amount}::numeric(40, 20), 4)::text`.as("usage_percentage"),
+        daysRemaining: daysRemaining.as("days_remaining"),
+        dailyRemainingAllowance: sql<string | null>`CASE
+          WHEN ${candidates.status} = 'active' AND (${remaining}) > 0
+          THEN ROUND((${remaining}) / (${daysRemaining}), 4)::text
+        END`.as("daily_remaining_allowance"),
+        calculationComplete: expenseTotals.calculationComplete,
+      }).from(candidates).crossJoinLateral(expenseTotals));
+
+      const matchesFinancialStatus = filters.financialStatus ? eq(metrics.financialStatus, filters.financialStatus) : undefined;
+      const totalField = count().as("total");
+      const totals = (matchesFinancialStatus
+        ? tx.select({ total: totalField }).from(metrics).where(matchesFinancialStatus)
+        : tx.select({ total: totalField }).from(budget).where(matchesBudget)).as("totals");
+      const pageQuery = tx.select().from(metrics).where(matchesFinancialStatus).$dynamic();
+      if (matchesFinancialStatus) {
+        pageQuery.orderBy(desc(metrics.createdAt), desc(metrics.id)).limit(limit).offset(offset);
+      }
+      const page = pageQuery.as("budget_page");
+      const rows = await tx.with(metrics).select().from(totals).leftJoin(page, sql`true`)
+        .orderBy(desc(page.createdAt), desc(page.id));
+      const total = rows[0]?.totals.total ?? 0;
+      const items = rows.flatMap(({ budget_page }) => budget_page === null ? [] : [budget_page]);
+      if (items.length === 0) return { items: [], total };
+
+      const links = await tx.select().from(budgetCategory).where(inArray(budgetCategory.budgetId, items.map(({ id }) => id)))
+        .orderBy(budgetCategory.categoryId);
+      const categoriesByBudget = new Map<string, string[]>();
+      for (const { budgetId, categoryId } of links) {
+        const categoryIds = categoriesByBudget.get(budgetId) ?? [];
+        categoryIds.push(categoryId);
+        categoriesByBudget.set(budgetId, categoryIds);
+      }
+      return { items: items.map((item) => ({ ...item, categoryIds: categoriesByBudget.get(item.id) ?? [] })), total };
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
   }
 }

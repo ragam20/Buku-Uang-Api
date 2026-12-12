@@ -1,10 +1,11 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IBudgetRepository } from "../repositories/budget.repository.js";
-import type { CreateBudgetInput } from "../requests/budget.request.js";
-import type { CreateBudgetResponse } from "../responses/budget.response.js";
+import type { CreateBudgetInput, ListBudgetInput } from "../requests/budget.request.js";
+import type { CreateBudgetResponse, ListBudgetResponse } from "../responses/budget.response.js";
 
 export interface IBudgetService {
   create(userId: string, input: CreateBudgetInput): Promise<CreateBudgetResponse>;
+  list(userId: string, limit: number, offset: number, input: ListBudgetInput): Promise<{ items: ListBudgetResponse[]; total: number }>;
 }
 
 export class BudgetService implements IBudgetService {
@@ -43,6 +44,26 @@ export class BudgetService implements IBudgetService {
       endDate: created.endDate,
       createdAt: created.createdAt.toISOString(),
       updatedAt: created.updatedAt.toISOString(),
+    };
+  }
+
+  public async list(userId: string, limit: number, offset: number, { timezone, ...filters }: ListBudgetInput): Promise<{ items: ListBudgetResponse[]; total: number }> {
+    const dateParts = new Intl.DateTimeFormat("en", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts();
+    const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
+    const { items, total } = await this.budgetRepo.list(userId, limit, offset, `${year}-${month}-${day}`, filters);
+
+    return {
+      total,
+      items: items.map(({ createdAt, updatedAt, ...item }) => ({
+        ...item,
+        createdAt: createdAt.toISOString(),
+        updatedAt: updatedAt.toISOString(),
+      })),
     };
   }
 }

@@ -20,5 +20,6 @@ export class BudgetRoute {
 
   private initializeRoute() {
     this.router.post("/", authenticate, this.budgetController.create);
+    this.router.get("/", authenticate, this.budgetController.list);
   }
 }

@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { budgetPeriodTypeEnum, budgetScopeEnum } from "../db/schema/budgets.js";
+import { budgetFinancialStatuses, budgetStatuses } from "../types/budget.types.js";
 
 const calendarDate = z.iso.date()
   .refine((date) => !date.startsWith("0000-"), "Year must be at least 0001");
@@ -52,3 +53,31 @@ export const createBudgetSchema = z.discriminatedUnion("periodType", [
 });
 
 export type CreateBudgetInput = z.infer<typeof createBudgetSchema>;
+
+const timeZone = z.string().refine((value) => {
+  if (/^[+-]/.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}, "Enter a valid IANA timezone");
+
+export const listBudgetSchema = z.object({
+  search: z.string().trim()
+    .refine((search) => !search.includes("\0"), "Search must not contain null characters").optional(),
+  status: z.enum(budgetStatuses).optional(),
+  financialStatus: z.enum(budgetFinancialStatuses).optional(),
+  scope: commonFields.scope.optional(),
+  currency: commonFields.currency.optional(),
+  startDate: calendarDate.optional(),
+  endDate: calendarDate.optional(),
+  categoryId: z.uuid().optional(),
+  timezone: timeZone.default("Asia/Jakarta"),
+}).refine(({ startDate, endDate }) => startDate === undefined || endDate === undefined || startDate <= endDate, {
+  path: ["endDate"],
+  message: "End date must be on or after start date",
+});
+
+export type ListBudgetInput = z.infer<typeof listBudgetSchema>;
