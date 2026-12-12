@@ -2,6 +2,7 @@ import { and, count, desc, eq, exists, getTableColumns, gte, inArray, isNull, lt
 import type { Database } from "../db/index.js";
 import { account, budget, budgetCategory, category, currency, transaction } from "../db/schema/index.js";
 import type { BudgetFilters, BudgetMetrics, BudgetPage, BudgetWithMetrics, CreateBudgetResult, NewBudget } from "../types/budget.types.js";
+import { resolvedHistoricalRateQuery } from "./historical-rate.query.js";
 
 export interface IBudgetRepository {
   create(input: NewBudget, categoryIds: string[]): Promise<CreateBudgetResult>;
@@ -146,13 +147,11 @@ function budgetMetricsQuery(
   }
   const candidates = candidateQuery.as("budget_candidates");
 
-  const expenseTotals = tx.select({
-    spentAmount: sql<string>`COALESCE(SUM(${transaction.amount}) FILTER (
-      WHERE ${account.currency_code} = ${candidates.currency}
-    ), 0)`.as("spent_amount"),
-    calculationComplete: sql<boolean>`COUNT(*) FILTER (
-      WHERE ${account.currency_code} IS DISTINCT FROM ${candidates.currency}
-    ) = 0`.as("calculation_complete"),
+  const sourceCurrency = sql<string | null>`upper(${account.currency_code})`;
+  const expenseGroups = tx.select({
+    sourceCurrency: sourceCurrency.as("source_currency"),
+    date: transaction.transactionDate,
+    amount: sql<string>`SUM(${transaction.amount})`.as("expense_amount"),
   }).from(transaction)
     .leftJoin(account, and(eq(account.id, transaction.accountId), eq(account.userId, transaction.userId)))
     .where(and(
@@ -163,7 +162,23 @@ function budgetMetricsQuery(
       lte(transaction.transactionDate, candidates.endDate),
       or(eq(candidates.scope, "overall"), exists(tx.select({ id: budgetCategory.categoryId }).from(budgetCategory)
         .where(and(eq(budgetCategory.budgetId, candidates.id), eq(budgetCategory.categoryId, transaction.categoryId))))),
-    )).as("expense_totals");
+    )).groupBy(sourceCurrency, transaction.transactionDate).as("expense_groups");
+
+  const historicalRate = resolvedHistoricalRateQuery(tx, {
+    base: sql`NULLIF(${expenseGroups.sourceCurrency}, ${candidates.currency})`,
+    quote: candidates.currency,
+    date: expenseGroups.date,
+  }).as("historical_rate");
+  const expenseTotals = tx.select({
+    spentAmount: sql<string>`COALESCE(SUM(CASE
+      WHEN ${expenseGroups.sourceCurrency} = ${candidates.currency} THEN ${expenseGroups.amount}
+      ELSE ${expenseGroups.amount} * ${historicalRate.rate}
+    END), 0)`.as("spent_amount"),
+    calculationComplete: sql<boolean>`COUNT(*) FILTER (
+      WHERE ${expenseGroups.sourceCurrency} IS DISTINCT FROM ${candidates.currency}
+        AND ${historicalRate.rate} IS NULL
+    ) = 0`.as("calculation_complete"),
+  }).from(expenseGroups).leftJoinLateral(historicalRate, sql`true`).as("expense_totals");
 
   const spent = expenseTotals.spentAmount;
   const remaining = sql`${candidates.amount} - ${spent}`;

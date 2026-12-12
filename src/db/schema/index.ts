@@ -12,4 +12,5 @@ export { budget, budgetPeriodTypeEnum, budgetScopeEnum } from "./budgets.js";
 export { budgetCategory } from "./budget_categories.js";
 export { currency } from "./currencies.js";
 export { exchangeRate } from "./exchange_rates.js"
+export { exchangeRateHistory } from "./exchange_rate_history.js";
 export { userSesssion } from "./user_sessions.js";

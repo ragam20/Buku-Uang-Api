@@ -1,11 +1,13 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IExchangeRateRepository } from "../repositories/exchange-rate.repository.js";
-import type { CurrentExchangeRateInput } from "../requests/exchange-rate.request.js";
+import { historicalExchangeRateSchema, type CurrentExchangeRateInput, type HistoricalExchangeRateInput } from "../requests/exchange-rate.request.js";
 import { exchangeRatesSchema, type CurrentExchangeRateResponse, type SyncRateResponse } from "../responses/exchangerate.response.js";
+import type { ExchangeRateWrite, HistoricalExchangeRate, HistoricalRateResult } from "../types/exchange-rate.types.js";
 
 export interface IExchangeRateService {
   getCurrentRate: (input: CurrentExchangeRateInput) => Promise<CurrentExchangeRateResponse>;
-  syncRate: () => Promise<SyncRateResponse>
+  resolveHistoricalRate(input: HistoricalExchangeRateInput): Promise<HistoricalRateResult>;
+  syncRate: () => Promise<SyncRateResponse>;
 }
 
 export class ExchangeRateService {
@@ -28,6 +30,14 @@ export class ExchangeRateService {
     };
   }
 
+  public async resolveHistoricalRate(input: HistoricalExchangeRateInput): Promise<HistoricalRateResult> {
+    const { base, quote, date } = historicalExchangeRateSchema.parse(input);
+    if (base === quote) return { found: true, rate: "1", rateDate: null, method: "same_currency" };
+
+    const selected = await this.repo.findResolvedHistoricalRate(base, quote, date);
+    return selected ? { found: true, ...selected } : { found: false };
+  }
+
   public async syncRate(): Promise<SyncRateResponse> {
     const response = await fetch(this.exEndpoint, {
       signal: AbortSignal.timeout(15_000)
@@ -39,22 +49,27 @@ export class ExchangeRateService {
       )
     }
 
-    const rates = exchangeRatesSchema.parse(await response.json());
+    const body = await response.text();
+    const fetchedAt = new Date();
+    const payload: unknown = JSON.parse(body, (key: string, value: unknown, context?: { source?: string }) => {
+      if (key === "rate" && typeof value === "number") {
+        return { value, decimal: context?.source };
+      }
+      return value;
+    });
+    const rates = exchangeRatesSchema.parse(payload).filter(({ base, quote }) => base !== quote);
+    const latestByQuote = new Map<string, ExchangeRateWrite>();
+    const historicalRates: HistoricalExchangeRate[] = [];
 
-    const exchangeRates = rates
-      .filter((item) => item.base !== item.quote)
-      .map((item) => ({
-        base: item.base,
-        quote: item.quote,
-        rate: item.rate.toString(),
-        rateDate: item.date,
-        provider: "frankfurter",
-      }));
-
-    await this.repo.upsertMany(exchangeRates);
-
-    return {
-      syncCount: exchangeRates.length,
+    for (const { base, quote, rate, date: rateDate } of rates) {
+      const latest = latestByQuote.get(quote);
+      if (!latest || latest.rateDate <= rateDate) {
+        latestByQuote.set(quote, { base, quote, rate: rate.value.toString(), rateDate, provider: "frankfurter" });
+      }
+      historicalRates.push({ base, quote, rate: rate.decimal, rateDate, source: "frankfurter", fetchedAt });
     }
+
+    await this.repo.upsertMany([...latestByQuote.values()], historicalRates);
+    return { syncCount: rates.length };
   }
 }
