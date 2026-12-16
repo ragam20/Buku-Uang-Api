@@ -1,18 +1,25 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, numeric, pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
+import { check, date, numeric, pgEnum, pgTable, text, timestamp, uuid, varchar } from "drizzle-orm/pg-core";
+import { user } from "./users.js";
+
+export const budgetScopeEnum = pgEnum("budget_scope", ["overall", "category"]);
+export const budgetPeriodTypeEnum = pgEnum("budget_period_type", ["weekly", "monthly", "yearly", "custom"]);
 
 export const budget = pgTable("budgets", {
   id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => user.id),
+  name: varchar("name").notNull(),
+  description: text("description"),
+  scope: budgetScopeEnum("scope").notNull(),
+  amount: numeric("amount", { precision: 20, scale: 4 }).notNull(),
+  currency: varchar("currency", { length: 3 }).notNull(),
+  periodType: budgetPeriodTypeEnum("period_type").notNull(),
   startDate: date("start_date", { mode: "string" }).notNull(),
   endDate: date("end_date", { mode: "string" }).notNull(),
-  status: boolean("status").default(false),
-  limit: numeric("limit", { precision: 20, scale: 4 }).notNull(),
-  current: numeric("current", { precision: 20, scale: 4 }).notNull(),
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 },
   (table) => [
-    check("budget_limit_must_greater_than_zero", sql`${table.limit} > 0`)
+    check("budget_amount_positive", sql`${table.amount} > 0 AND ${table.amount} <> 'NaN'::numeric`),
   ]
 );

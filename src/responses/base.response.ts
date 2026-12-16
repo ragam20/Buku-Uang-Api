@@ -11,12 +11,16 @@ export interface ValidationError {
 }
 
 export interface ApiResponse<T> {
-  success: boolean;
+  success: true;
   data: T,
   meta?: Record<string, unknown>;
-  errorInfo?: ErrorInfo;
   timestamp: string;
+}
 
+export interface ApiErrorResponse {
+  success: false;
+  errorInfo: ErrorInfo;
+  timestamp: string;
   // for development only
   stack?: string;
 }

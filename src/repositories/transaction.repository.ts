@@ -1,9 +1,12 @@
 import { and, asc, desc, eq, exists, ilike, isNull, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/index.js";
 import { account, category, transaction } from "../db/schema/index.js";
 import type { NewIncomeExpense, NewTransfer, Transaction, TransactionChanges, TransactionPage, TransactionResult, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
 import type { ListTransactionInput } from "../requests/transaction.request.js";
-import { destinationAccount, sourceAccount } from "../db/schema/transactions.js";
+
+const sourceAccount = alias(account, "source_account");
+const destinationAccount = alias(account, "destination_account");
 
 const amountUpperBound = "10000000000000000";
 const rateUpperBound = "1000000000000000";
