@@ -22,5 +22,6 @@ export class BudgetRoute {
     this.router.post("/", authenticate, this.budgetController.create);
     this.router.get("/", authenticate, this.budgetController.list);
     this.router.get("/:id", authenticate, this.budgetController.findById);
+    this.router.delete("/:id", authenticate, this.budgetController.delete);
   }
 }

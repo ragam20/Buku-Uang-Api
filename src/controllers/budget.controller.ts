@@ -26,4 +26,10 @@ export class BudgetController {
     const budget = await this.budgetService.findById(res.locals.userId, id, timezone);
     res.status(200).json(successResponse(budget));
   };
+
+  delete: RequestHandler = async (req, res) => {
+    const { id } = budgetIdSchema.parse(req.params);
+    await this.budgetService.delete(res.locals.userId, id);
+    res.status(200).json(successResponse(null));
+  };
 }

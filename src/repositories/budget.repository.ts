@@ -8,6 +8,7 @@ export interface IBudgetRepository {
   create(input: NewBudget, categoryIds: string[]): Promise<CreateBudgetResult>;
   list(userId: string, limit: number, offset: number, today: string, filters: BudgetFilters): Promise<BudgetPage>;
   findById(userId: string, id: string, today: string): Promise<BudgetWithMetrics | undefined>;
+  delete(userId: string, id: string): Promise<boolean>;
 }
 
 export class BudgetRepository implements IBudgetRepository {
@@ -123,6 +124,13 @@ export class BudgetRepository implements IBudgetRepository {
         .where(eq(budgetCategory.budgetId, item.id)).orderBy(budgetCategory.categoryId);
       return { ...item, categoryIds: links.map(({ categoryId }) => categoryId) };
     }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  }
+
+  public async delete(userId: string, id: string): Promise<boolean> {
+    const [deleted] = await this.db.delete(budget)
+      .where(and(eq(budget.userId, userId), eq(budget.id, id)))
+      .returning({ id: budget.id });
+    return deleted !== undefined;
   }
 }
 

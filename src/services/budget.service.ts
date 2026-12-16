@@ -8,6 +8,7 @@ export interface IBudgetService {
   create(userId: string, input: CreateBudgetInput): Promise<CreateBudgetResponse>;
   list(userId: string, limit: number, offset: number, input: ListBudgetInput): Promise<{ items: ListBudgetResponse[]; total: number }>;
   findById(userId: string, id: string, timezone: string): Promise<BudgetDetailResponse>;
+  delete(userId: string, id: string): Promise<void>;
 }
 
 export class BudgetService implements IBudgetService {
@@ -58,6 +59,11 @@ export class BudgetService implements IBudgetService {
     const budget = await this.budgetRepo.findById(userId, id, getToday(timezone));
     if (!budget) throw new HttpException(404, "Budget not found");
     return toBudgetMetricsResponse(budget);
+  }
+
+  public async delete(userId: string, id: string): Promise<void> {
+    const deleted = await this.budgetRepo.delete(userId, id);
+    if (!deleted) throw new HttpException(404, "Budget not found");
   }
 }
 
