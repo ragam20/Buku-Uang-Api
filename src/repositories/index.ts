@@ -1,4 +1,5 @@
 export { AccountRepository } from "./account.repository.js";
+export { AnalyticsRepository } from "./analytics.repository.js";
 export { AuthOtpRepository } from "./auth-otp.repository.js";
 export { AuthRepository } from "./auth.repository.js";
 export { BudgetRepository } from "./budget.repository.js";

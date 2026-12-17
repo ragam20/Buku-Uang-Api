@@ -1,4 +1,5 @@
 export { AccountController } from "./account.controller.js";
+export { AnalyticsController } from "./analytics.controller.js";
 export { AuthController } from "./auth.controller.js";
 export { BudgetController } from "./budget.controller.js";
 export { CategoryController } from "./category.controller.js";
