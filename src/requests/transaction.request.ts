@@ -15,11 +15,25 @@ export const commonFields = z.object({
 });
 
 
+// Decimal strings allow up to 15 whole digits and 18 fractional digits. At least one digit must be nonzero.
+const exchangeRate = z.union([
+  z.number().positive(),
+  z.string().trim().regex(/^(?:\d{1,15}(?:\.\d{0,18})?|\.\d{1,18})$/).regex(/[1-9]/),
+]);
+
+const snapshotRate = exchangeRate.refine((rate) => {
+  if (typeof rate === "string") return true;
+  const [coefficient, exponent = "0"] = String(rate).split("e");
+  const fractionLength = coefficient!.split(".")[1]?.length ?? 0;
+  return rate < 1e15 && fractionLength - Number(exponent) <= 18;
+}, "Enter a rate with up to 15 whole digits and 18 fractional digits");
+
 export const incomeExpenseSchema = z.object({
   ...commonFields.shape,
   type: z.enum(["income", "expense"]),
   accountId: z.uuid(),
   categoryId: z.uuid(),
+  exchangeRate: snapshotRate.optional(),
   amount: amountNumber.refine(
     (amount) => /^\d{1,16}(?:\.\d{1,4})?$/.test(String(amount)),
     "Enter an amount with up to 16 whole digits and 4 fractional digits",
@@ -33,19 +47,13 @@ const transferAmount = z.union([
   z.string().trim().regex(/^(?:\d{1,16}(?:\.\d{0,4})?|\.\d{1,4})$/).regex(/[1-9]/)
     .refine((amount) => Number(amount) <= maxTransactionAmount, maxAmountMessage),
 ]);
-// Decimal strings allow up to 15 whole digits and 18 fractional digits. At least one digit must be nonzero.
-const transferRate = z.union([
-  z.number().positive(),
-  z.string().trim().regex(/^(?:\d{1,15}(?:\.\d{0,18})?|\.\d{1,18})$/).regex(/[1-9]/),
-]);
-
 export const transferSchema = z.object({
   ...commonFields.shape,
   type: z.literal("transfer"),
   sourceAccountId: transferAccountId,
   destinationAccountId: transferAccountId,
   amount: transferAmount,
-  exchangeRate: transferRate.optional(),
+  exchangeRate: exchangeRate.optional(),
 }).refine(({ sourceAccountId, destinationAccountId }) =>
   sourceAccountId !== destinationAccountId, { path: ["destinationAccountId"], message: "Choose a different account" }
 );
@@ -56,6 +64,7 @@ export const createTransactionRequest = z.discriminatedUnion(
 );
 
 export const updateTransactionRequest = z.strictObject({
+  exchangeRate: snapshotRate.optional(),
   name: commonFields.shape.name.optional(),
   description: commonFields.shape.description.unwrap().nullable().optional(),
   date: commonFields.shape.date.refine((date) => !date.startsWith("0000-"), "Year must be at least 0001")

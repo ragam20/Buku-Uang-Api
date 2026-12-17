@@ -68,6 +68,7 @@ const transactionService = new services.TransactionService(
   categoryRepository,
   ledgerEntryRepository,
   exchangeRateRepository,
+  userRepository,
 );
 const transactionController = new controllers.TransactionController(transactionService);
 const transactionRoute = new routes.TransactionRoute(transactionController);

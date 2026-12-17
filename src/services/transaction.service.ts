@@ -5,6 +5,7 @@ import type { ICategoryRepository } from "../repositories/category.repository.js
 import type { IExchangeRateRepository } from "../repositories/exchange-rate.repository.js";
 import type { ILedgerEntryRepository } from "../repositories/ledger-entry.repository.js";
 import type { ITransactionRepository } from "../repositories/transaction.repository.js";
+import type { IUserRepository } from "../repositories/user.repository.js";
 import type { ListTransactionInput, UpdateTransactionInput } from "../requests/transaction.request.js";
 import type { CreateTransactionResponse, TransactionResponse } from "../responses/transaction.response.js";
 import type { Category } from "../types/category.types.js";
@@ -35,7 +36,8 @@ export class TransactionService implements ITransactionService {
     private readonly accountRepo: IAccountRepository,
     private readonly categoryRepo: ICategoryRepository,
     private readonly ledgerRepo: ILedgerEntryRepository,
-    private readonly exchangeRateRepo: Pick<IExchangeRateRepository, "findUsdCrossRate">,
+    private readonly exchangeRateRepo: Pick<IExchangeRateRepository, "findUsdCrossRate" | "findHistoricalSnapshotRate">,
+    private readonly userRepo: Pick<IUserRepository, "findSetting">,
   ) { }
 
   public async create(userId: string, input: CreateTransactionInput): Promise<CreateTransactionResponse> {
@@ -44,7 +46,7 @@ export class TransactionService implements ITransactionService {
         return this.createTransfer(userId, input);
       case "income":
       case "expense": {
-        const { type, accountId, categoryId, name, date, description } = input;
+        const { type, accountId, categoryId, name, date, description, exchangeRate } = input;
         const amount = String(input.amount);
         const delta = type === "expense" ? `-${amount}` : amount;
 
@@ -54,6 +56,10 @@ export class TransactionService implements ITransactionService {
           if (category.parentId === null || category.categoryType !== type) {
             throw new HttpException(400, "Choose a category that matches the transaction type");
           }
+
+          const [account] = await this.accountRepo.findAccountsForUpdate(userId, [accountId], tx);
+          if (!account) throw new HttpException(404, "Account not found");
+          const snapshot = await this.resolveRateSnapshot(userId, account.currencyCode, date, exchangeRate, tx);
 
           const accountUpdated = await this.accountRepo.adjustBalance(userId, accountId, delta, tx);
           if (!accountUpdated) throw new HttpException(404, "Account not found");
@@ -67,14 +73,38 @@ export class TransactionService implements ITransactionService {
             accountId,
             categoryId,
             description,
+            ...snapshot,
           }, tx);
 
           await this.ledgerRepo.create({ transactionId: created.id, accountId, amount: delta }, tx);
-          return { transactionId: created.id, type: created.type };
+          return {
+            transactionId: created.id,
+            type: created.type,
+            appliedExchangeRate: created.appliedExchangeRate,
+            exchangeRateCurrency: created.exchangeRateCurrency,
+          };
         });
       }
     }
   };
+
+  private async resolveRateSnapshot(
+    userId: string, sourceCurrency: string, date: string, suppliedRate: string | number | undefined,
+    tx: TransactionExecutor,
+  ): Promise<{ appliedExchangeRate: string; exchangeRateCurrency: string }> {
+    const settings = await this.userRepo.findSetting(userId, tx);
+    if (!settings) throw new HttpException(404, "User settings not found");
+    const exchangeRateCurrency = settings.baseCurrency;
+
+    const appliedExchangeRate = sourceCurrency === exchangeRateCurrency ? "1"
+      : suppliedRate !== undefined ? String(suppliedRate)
+        : await this.exchangeRateRepo.findHistoricalSnapshotRate(sourceCurrency, exchangeRateCurrency, date, tx);
+    if (appliedExchangeRate === undefined) {
+      throw new HttpException(503, `Historical exchange rate unavailable for ${sourceCurrency} to ${exchangeRateCurrency} on ${date}`);
+    }
+
+    return { appliedExchangeRate, exchangeRateCurrency };
+  }
 
   private async createTransfer(
     userId: string,
@@ -176,14 +206,14 @@ export class TransactionService implements ITransactionService {
 
   public async update(userId: string, transactionId: string, input: UpdateTransactionInput): Promise<void> {
     return this.withLockedTransaction(userId, transactionId, async (locked) => {
-      const { tx, original, category } = locked;
-      const { name, description, date, categoryId, accountId, sourceAccountId, destinationAccountId, amount } = input;
+      const { tx, original, category, accounts } = locked;
+      const { name, description, date, categoryId, accountId, sourceAccountId, destinationAccountId, amount, exchangeRate } = input;
       const singleAccount = original.type === "income" || original.type === "expense";
       const transfer = original.type === "transfer";
       const includesFinancialFields = amount !== undefined || accountId !== undefined
         || sourceAccountId !== undefined || destinationAccountId !== undefined;
 
-      if ((!singleAccount && (categoryId !== undefined || accountId !== undefined))
+      if ((!singleAccount && (categoryId !== undefined || accountId !== undefined || exchangeRate !== undefined))
         || (!transfer && (sourceAccountId !== undefined || destinationAccountId !== undefined))
         || (original.type === "balance_adjustment" && (date !== undefined || includesFinancialFields))) {
         throw new HttpException(400, "Field is not editable for this transaction type");
@@ -203,12 +233,20 @@ export class TransactionService implements ITransactionService {
         if (categoryId !== original.categoryId) changes.categoryId = categoryId;
       }
 
-      if (includesFinancialFields) {
-        const edit = await this.getFinancialEdit(locked, input);
-        if (edit) {
-          await this.replacePostings(userId, original.id, edit, tx);
-          Object.assign(changes, edit.changes);
+      const edit = includesFinancialFields ? await this.getFinancialEdit(locked, input) : undefined;
+      if (singleAccount && (exchangeRate !== undefined || (accountId !== undefined && accountId !== original.accountId))) {
+        const previous = linkedAccount(accounts, original.accountId);
+        const next = requestedAccount(accounts, accountId ?? previous.id);
+        if (exchangeRate !== undefined || previous.currencyCode !== next.currencyCode) {
+          Object.assign(changes, await this.resolveRateSnapshot(
+            userId, next.currencyCode, date ?? original.transactionDate, exchangeRate, tx,
+          ));
         }
+      }
+
+      if (edit) {
+        await this.replacePostings(userId, original.id, edit, tx);
+        Object.assign(changes, edit.changes);
       }
 
       if (Object.keys(changes).length > 0) {
@@ -382,9 +420,10 @@ export class TransactionService implements ITransactionService {
   };
 }
 
-function toTransactionResponse({ category, createdAt, updatedAt, ...transaction }: TransactionResult): TransactionResponse {
+function toTransactionResponse({ category, createdAt, updatedAt, exchangeRateCurrency, ...transaction }: TransactionResult): TransactionResponse {
   return {
     ...transaction,
+    ...(transaction.type === "income" || transaction.type === "expense" ? { exchangeRateCurrency } : {}),
     category: category && {
       id: category.id,
       name: category.name,

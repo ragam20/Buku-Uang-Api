@@ -5,6 +5,8 @@ export type CreateTransactionResponse = {
   type: string;
   transactionId: string;
   rate?: number;
+  appliedExchangeRate?: string | null;
+  exchangeRateCurrency?: string | null;
 };
 
 export type TransactionResponse = {
@@ -13,6 +15,7 @@ export type TransactionResponse = {
   description: string | null;
   amount: string;
   appliedExchangeRate: string | null;
+  exchangeRateCurrency?: string | null;
   destinationAmount: string | null;
   type: Transaction["type"];
   transactionDate: string;

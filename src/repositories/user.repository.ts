@@ -14,7 +14,7 @@ const settingsFields = {
 type OnboardingResult = "completed" | "already_completed" | "currency_required" | "not_found";
 
 export interface IUserRepository {
-  findSetting(userId: string): Promise<UserSettings | undefined>;
+  findSetting(userId: string, executor?: Pick<Database, "select">): Promise<UserSettings | undefined>;
   findUserAndSettings(userId: string): Promise<UserWithSettings | undefined>;
   completeOnboarding(userId: string, firstName: string, lastName: string | null, baseCurrency?: string): Promise<OnboardingResult>;
   createSettings(userId: string, baseCurrency: string): Promise<UserSettings>;
@@ -105,8 +105,8 @@ export class UserRepository implements IUserRepository {
     });
   }
 
-  public async findSetting(userId: string): Promise<UserSettings | undefined> {
-    const [settings] = await this.db.select(settingsFields).from(userSettings)
+  public async findSetting(userId: string, executor: Pick<Database, "select"> = this.db): Promise<UserSettings | undefined> {
+    const [settings] = await executor.select(settingsFields).from(userSettings)
       .where(and(eq(userSettings.userId, userId), isNull(userSettings.deletedAt)));
     return settings;
   }
