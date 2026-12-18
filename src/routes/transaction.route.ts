@@ -21,6 +21,7 @@ export class TransactionRoute {
   private initializeRoute() {
     this.router.post("/", authenticate, this.transactionController.create);
     this.router.get("/", authenticate, this.transactionController.list);
+    this.router.get("/summary", authenticate, this.transactionController.summary);
     this.router.get("/:id", authenticate, this.transactionController.getById);
     this.router.delete("/:id", authenticate, this.transactionController.delete);
     this.router.patch("/:id", authenticate, this.transactionController.update);

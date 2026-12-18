@@ -4,6 +4,13 @@ import type { createTransactionRequest } from "../requests/transaction.request.j
 import type { Category } from "./category.types.js";
 import type { Account } from "./account.types.js";
 
+export type TransactionSummaryResult = {
+  income: string;
+  expense: string;
+  netTotal: string;
+  missingSourceCurrency: string | null;
+};
+
 export type Transaction = typeof transaction.$inferSelect;
 export type NewTransaction = typeof transaction.$inferInsert;
 export type TransactionChanges = Partial<Pick<Transaction,

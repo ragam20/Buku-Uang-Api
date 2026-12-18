@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, exists, ilike, isNull, or, sql } from "drizzle-orm";
+import { transactionDailyTotalsQuery } from "./transaction-daily-totals.query.js";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "../db/index.js";
 import { account, category, transaction } from "../db/schema/index.js";
-import type { NewIncomeExpense, NewTransfer, Transaction, TransactionChanges, TransactionPage, TransactionResult, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
+import type { NewIncomeExpense, NewTransfer, Transaction, TransactionChanges, TransactionPage, TransactionResult, TransactionSummaryResult, TransferCalculation, TransferCalculationInput } from "../types/transaction.types.js";
 import type { ListTransactionInput } from "../requests/transaction.request.js";
 
 const sourceAccount = alias(account, "source_account");
@@ -12,6 +13,7 @@ const amountUpperBound = "10000000000000000";
 const rateUpperBound = "1000000000000000";
 
 export interface ITransactionRepository {
+  findSummary(userId: string, date: string, baseCurrency: string): Promise<TransactionSummaryResult | undefined>;
   create: (newTransaction: NewIncomeExpense | NewTransfer, executor?: Pick<Database, "insert">) => Promise<Transaction>;
   calculateTransfer(input: TransferCalculationInput, executor: Pick<Database, "execute">): Promise<TransferCalculation>;
   delete: (userId: string, transactionId: string, executor: Pick<Database, "delete">) => Promise<{ id: string } | undefined>;
@@ -23,6 +25,11 @@ export interface ITransactionRepository {
 
 export class TransactionRepository implements ITransactionRepository {
   constructor(private readonly db: Database) { }
+
+  public async findSummary(userId: string, date: string, baseCurrency: string): Promise<TransactionSummaryResult | undefined> {
+    const [day] = await transactionDailyTotalsQuery(this.db, userId, baseCurrency, eq(transaction.transactionDate, date));
+    return day;
+  }
 
   public async create(newTransaction: NewIncomeExpense | NewTransfer, executor: Pick<Database, "insert"> = this.db): Promise<Transaction> {
     const [created] = await executor.insert(transaction).values(newTransaction).returning();
