@@ -1,11 +1,12 @@
 import { HttpException } from "../exceptions/http.execption.js";
 import type { IUserRepository } from "../repositories/user.repository.js";
-import type { CreateUserSettingsInput, OnboardingInput } from "../requests/user.request.js";
-import type { OnboardingResponse, UserMeResponse } from "../responses/user.response.js";
+import type { CreateUserSettingsInput, OnboardingInput, UpdateProfileInput } from "../requests/user.request.js";
+import type { OnboardingResponse, UpdateProfileResponse, UserMeResponse } from "../responses/user.response.js";
 import type { UserSettings } from "../types/user.types.js";
 
 export interface IUserService {
   getProfile(userId: string): Promise<UserMeResponse>;
+  updateProfile(userId: string, input: UpdateProfileInput): Promise<UpdateProfileResponse>;
   getSettings(userId: string): Promise<UserSettings>;
   createSettings(userId: string, input: CreateUserSettingsInput): Promise<UserSettings>;
   onboarding: (userId: string, input: OnboardingInput) => Promise<{ created: boolean; profile: OnboardingResponse }>;
@@ -35,6 +36,12 @@ export class UserService implements IUserService {
         updatedAt: setting.updatedAt.toISOString(),
       })),
     };
+  }
+
+  public async updateProfile(userId: string, input: UpdateProfileInput): Promise<UpdateProfileResponse> {
+    const profile = await this.userRepo.updateProfile(userId, input);
+    if (!profile) throw new HttpException(404, "User not found");
+    return profile;
   }
 
   public async getSettings(userId: string): Promise<UserSettings> {

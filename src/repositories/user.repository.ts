@@ -3,6 +3,9 @@ import type { Database } from "../db/index.js";
 import { userSettings } from "../db/schema/user_settings.js";
 import type { UserSettings, UserWithSettings } from "../types/user.types.js";
 import { user } from "../db/schema/users.js";
+import type { UpdateProfileInput } from "../requests/user.request.js";
+
+type ProfileName = Pick<UserWithSettings, "firstName" | "lastName">;
 
 const settingsFields = {
   id: userSettings.id,
@@ -16,6 +19,7 @@ type OnboardingResult = "completed" | "already_completed" | "currency_required" 
 export interface IUserRepository {
   findSetting(userId: string, executor?: Pick<Database, "select">): Promise<UserSettings | undefined>;
   findUserAndSettings(userId: string): Promise<UserWithSettings | undefined>;
+  updateProfile(userId: string, input: UpdateProfileInput): Promise<ProfileName | undefined>;
   completeOnboarding(userId: string, firstName: string, lastName: string | null, baseCurrency?: string): Promise<OnboardingResult>;
   createSettings(userId: string, baseCurrency: string): Promise<UserSettings>;
 }
@@ -71,6 +75,14 @@ export class UserRepository implements IUserRepository {
         settings === null ? [] : [settings],
       ),
     };
+  }
+
+  public async updateProfile(userId: string, { firstName, lastName }: UpdateProfileInput): Promise<ProfileName | undefined> {
+    const [profile] = await this.db.update(user)
+      .set({ firstName, lastName })
+      .where(eq(user.id, userId))
+      .returning({ firstName: user.firstName, lastName: user.lastName });
+    return profile;
   }
 
   public async completeOnboarding(
