@@ -8,7 +8,7 @@ export type Transaction = typeof transaction.$inferSelect;
 export type NewTransaction = typeof transaction.$inferInsert;
 export type TransactionChanges = Partial<Pick<Transaction,
   "name" | "description" | "transactionDate" | "categoryId" | "amount" | "accountId"
-  | "sourceAccountId" | "destinationAccountId" | "appliedExchangeRate" | "destinationAmount"
+  | "sourceAccountId" | "destinationAccountId" | "appliedExchangeRate" | "exchangeRateCurrency" | "destinationAmount"
 >>;
 
 export type CreateTransactionInput = z.input<typeof createTransactionRequest>;
@@ -49,7 +49,7 @@ export type TransactionAccountSummary = Pick<Account, "id" | "name"> & {
 };
 
 export type TransactionResult = Pick<Transaction,
-  "id" | "name" | "description" | "amount" | "appliedExchangeRate" | "destinationAmount"
+  "id" | "name" | "description" | "amount" | "appliedExchangeRate" | "exchangeRateCurrency" | "destinationAmount"
   | "type" | "transactionDate" | "createdAt" | "updatedAt"
 > & {
   category: Pick<Category, "id" | "name" | "parentId" | "categoryType"> | null;

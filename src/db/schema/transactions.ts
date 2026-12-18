@@ -2,6 +2,7 @@ import { check, date, index, numeric, pgTable, timestamp, uuid, varchar, type An
 import { user } from "./users.js";
 import { transactionTypeEnum } from "./transaction_types.js";
 import { account } from "./accounts.js";
+import { currency } from "./currencies.js";
 import { category } from "./categories.js";
 import { sql } from "drizzle-orm";
 
@@ -13,6 +14,8 @@ export const transaction = pgTable("transactions", {
 
   // snapshot of the rate actually applied
   appliedExchangeRate: numeric("applied_exchange_rate", { precision: 33, scale: 18 }),
+
+  exchangeRateCurrency: varchar("exchange_rate_currency").references(() => currency.code),
 
   destinationAmount: numeric("destination_amount", { precision: 20, scale: 4 }),
   transactionDate: date("transaction_date", { mode: "string" }).notNull(),

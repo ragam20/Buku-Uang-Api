@@ -19,6 +19,7 @@ export interface IExchangeRateRepository {
     Promise<{ rate: string; rateDate: string; inverseRate: string } | undefined>;
   findHistoricalUsdCrossRate(base: string, quote: string, date: string, executor?: Pick<Database, "select">):
     Promise<{ rate: string; rateDate: string; usdToBase: string; usdToQuote: string } | undefined>;
+  findHistoricalSnapshotRate(base: string, quote: string, date: string, executor: Pick<Database, "select">): Promise<string | undefined>;
   findResolvedHistoricalRate(base: string, quote: string, date: string): Promise<HistoricalRateCandidate | undefined>;
 }
 
@@ -112,6 +113,14 @@ export class ExchangeRateRepository {
   public async findHistoricalUsdCrossRate(base: string, quote: string, date: string, executor: Pick<Database, "select"> = this.db) {
     const [row] = await historicalUsdCrossQuery(executor, { base, quote, date });
     return row;
+  }
+
+  public async findHistoricalSnapshotRate(base: string, quote: string, date: string, executor: Pick<Database, "select">) {
+    const historical = resolvedHistoricalRateQuery(executor, { base, quote, date }).as("historical");
+    const rate = sql`round(${historical.rate}, 18)`;
+    const [row] = await executor.select({ rate: sql<string>`trim_scale(${rate})::text` })
+      .from(historical).where(sql`${rate} > 0 AND ${rate} < 1000000000000000`);
+    return row?.rate;
   }
 
   public async findResolvedHistoricalRate(base: string, quote: string, date: string): Promise<HistoricalRateCandidate | undefined> {

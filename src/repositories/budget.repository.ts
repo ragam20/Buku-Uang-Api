@@ -159,6 +159,11 @@ function budgetMetricsQuery(
   const expenseGroups = tx.select({
     sourceCurrency: sourceCurrency.as("source_currency"),
     date: transaction.transactionDate,
+    snapshotRate: sql<string | null>`CASE
+      WHEN ${sourceCurrency} = ${candidates.currency} THEN 1
+      WHEN ${sourceCurrency} IS NOT NULL AND ${transaction.exchangeRateCurrency} = ${candidates.currency}
+        THEN ${transaction.appliedExchangeRate}
+    END`.as("snapshot_rate"),
     amount: sql<string>`SUM(${transaction.amount})`.as("expense_amount"),
   }).from(transaction)
     .leftJoin(account, and(eq(account.id, transaction.accountId), eq(account.userId, transaction.userId)))
@@ -170,22 +175,17 @@ function budgetMetricsQuery(
       lte(transaction.transactionDate, candidates.endDate),
       or(eq(candidates.scope, "overall"), exists(tx.select({ id: budgetCategory.categoryId }).from(budgetCategory)
         .where(and(eq(budgetCategory.budgetId, candidates.id), eq(budgetCategory.categoryId, transaction.categoryId))))),
-    )).groupBy(sourceCurrency, transaction.transactionDate).as("expense_groups");
+    )).groupBy(sourceCurrency, transaction.transactionDate, sql`snapshot_rate`).as("expense_groups");
 
   const historicalRate = resolvedHistoricalRateQuery(tx, {
-    base: sql`NULLIF(${expenseGroups.sourceCurrency}, ${candidates.currency})`,
+    base: sql`CASE WHEN ${expenseGroups.snapshotRate} IS NULL THEN ${expenseGroups.sourceCurrency} END`,
     quote: candidates.currency,
     date: expenseGroups.date,
   }).as("historical_rate");
+  const rate = sql`COALESCE(${expenseGroups.snapshotRate}, ${historicalRate.rate})`;
   const expenseTotals = tx.select({
-    spentAmount: sql<string>`COALESCE(SUM(CASE
-      WHEN ${expenseGroups.sourceCurrency} = ${candidates.currency} THEN ${expenseGroups.amount}
-      ELSE ${expenseGroups.amount} * ${historicalRate.rate}
-    END), 0)`.as("spent_amount"),
-    calculationComplete: sql<boolean>`COUNT(*) FILTER (
-      WHERE ${expenseGroups.sourceCurrency} IS DISTINCT FROM ${candidates.currency}
-        AND ${historicalRate.rate} IS NULL
-    ) = 0`.as("calculation_complete"),
+    spentAmount: sql<string>`COALESCE(SUM(${expenseGroups.amount} * ${rate}), 0)`.as("spent_amount"),
+    calculationComplete: sql<boolean>`COUNT(*) FILTER (WHERE ${rate} IS NULL) = 0`.as("calculation_complete"),
   }).from(expenseGroups).leftJoinLateral(historicalRate, sql`true`).as("expense_totals");
 
   const spent = expenseTotals.spentAmount;

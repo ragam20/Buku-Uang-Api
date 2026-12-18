@@ -1,5 +1,6 @@
 export { MailService } from "./mail.service.js";
 export { AccountService } from "./account.service.js";
+export { AnalyticsService } from "./analytics.service.js";
 export { AuthService } from "./auth.service.js";
 export { BudgetService } from "./budget.service.js";
 export { CategoryService } from "./category.service.js";

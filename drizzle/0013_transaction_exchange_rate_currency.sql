@@ -1,0 +1,2 @@
+ALTER TABLE "transactions" ADD COLUMN "exchange_rate_currency" varchar;--> statement-breakpoint
+ALTER TABLE "transactions" ADD CONSTRAINT "transactions_exchange_rate_currency_currencies_code_fk" FOREIGN KEY ("exchange_rate_currency") REFERENCES "public"."currencies"("code") ON DELETE no action ON UPDATE no action;

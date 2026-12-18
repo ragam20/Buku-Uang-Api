@@ -68,9 +68,15 @@ const transactionService = new services.TransactionService(
   categoryRepository,
   ledgerEntryRepository,
   exchangeRateRepository,
+  userRepository,
 );
 const transactionController = new controllers.TransactionController(transactionService);
 const transactionRoute = new routes.TransactionRoute(transactionController);
+
+const analyticsRepository = new repositories.AnalyticsRepository(db);
+const analyticsService = new services.AnalyticsService(analyticsRepository, userService);
+const analyticsController = new controllers.AnalyticsController(analyticsService);
+const analyticsRoute = new routes.AnalyticsRoute(analyticsController);
 
 const apiRouter = Router();
 
@@ -83,6 +89,7 @@ apiRouter.use(categoryRoute.getPath(), categoryRoute.getRouter());
 apiRouter.use(exchangeRateRoute.getPath(), exchangeRateRoute.getRouter());
 apiRouter.use(ledgerEntryRoute.getPath(), ledgerEntryRoute.getRouter());
 apiRouter.use(transactionRoute.getPath(), transactionRoute.getRouter());
+apiRouter.use(analyticsRoute.getPath(), analyticsRoute.getRouter());
 
 app.use("/api", apiRouter);
 app.use(errorMiddleware);
