@@ -16,3 +16,13 @@ export const onboardingSchema = z.object({
 
 export type OnboardingInput = z.infer<typeof onboardingSchema>;
 
+export const updateProfileSchema = z.strictObject({
+  firstName: onboardingSchema.shape.firstName.optional(),
+  lastName: z.string().trim().max(40, "lastName must be at most 40 characters")
+    .nullable().transform((name) => name || null).optional(),
+}).refine(({ firstName, lastName }) => firstName !== undefined || lastName !== undefined, {
+  message: "Provide firstName or lastName",
+});
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+

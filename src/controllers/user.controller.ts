@@ -1,7 +1,7 @@
 import type { Request, RequestHandler, Response } from "express";
 import type { IUserService } from "../services/user.service.js";
 import { successResponse } from "../responses/base.response.js";
-import { createUserSettingsSchema, onboardingSchema } from "../requests/user.request.js";
+import { createUserSettingsSchema, onboardingSchema, updateProfileSchema } from "../requests/user.request.js";
 import { HttpException } from "../exceptions/http.execption.js";
 
 export class UserController {
@@ -9,6 +9,12 @@ export class UserController {
 
   getMe: RequestHandler = async (_req, res) => {
     const profile = await this.userService.getProfile(res.locals.userId);
+    res.status(200).json(successResponse(profile));
+  };
+
+  updateProfile: RequestHandler = async (req, res) => {
+    const input = updateProfileSchema.parse(req.body);
+    const profile = await this.userService.updateProfile(res.locals.userId, input);
     res.status(200).json(successResponse(profile));
   };
 

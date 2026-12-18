@@ -11,6 +11,8 @@ export type UserResponse = {
   updatedAt: string;
 };
 
+export type UpdateProfileResponse = Pick<UserResponse, "firstName" | "lastName">;
+
 export type UserSetting = {
   id: string;
   baseCurrency: string;
