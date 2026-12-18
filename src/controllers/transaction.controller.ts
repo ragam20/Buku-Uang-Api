@@ -1,11 +1,17 @@
 import type { Request, RequestHandler, Response } from "express";
-import { createTransactionRequest, listTransactionQuerySchema, transactionParamsSchema, updateTransactionRequest } from "../requests/transaction.request.js";
+import { createTransactionRequest, listTransactionQuerySchema, transactionParamsSchema, transactionSummaryQuerySchema, updateTransactionRequest } from "../requests/transaction.request.js";
 import type { ITransactionService } from "../services/transaction.service.js";
 import { successResponse } from "../responses/base.response.js";
 import { getPaginationMeta, parsePagination } from "../utils/http.utils.js";
 
 export class TransactionController {
   constructor(private readonly transactionService: ITransactionService) { }
+
+  summary: RequestHandler = async (req, res) => {
+    const { date } = transactionSummaryQuerySchema.parse(req.query);
+    const result = await this.transactionService.getSummary(res.locals.userId, date);
+    res.status(200).json(successResponse(result));
+  };
 
   create: RequestHandler = async (req: Request, res: Response) => {
     const request = createTransactionRequest.parse(req.body);

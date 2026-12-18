@@ -1,6 +1,13 @@
 import type { Transaction, TransactionAccountSummary } from "../types/transaction.types.js";
 import type { CategoryResponse } from "./category.response.js";
 
+export type TransactionSummaryResponse = {
+  currency: string;
+  income: string;
+  expense: string;
+  netTotal: string;
+};
+
 export type CreateTransactionResponse = {
   type: string;
   transactionId: string;

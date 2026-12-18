@@ -90,16 +90,21 @@ export type UpdateTransactionInput = z.infer<typeof updateTransactionRequest>;
 const transactionTypeName = z.enum(transactionTypeEnum.enumValues);
 export const transactionTypeWithoutBalanceAdjustment = transactionTypeName.exclude(["balance_adjustment"]);
 
+const transactionQueryDate = z.iso.date()
+  .refine((date) => !date.startsWith("0000-"), "Year must be at least 0001");
+
 export const listTransactionQuerySchema = z.object({
   search: z.string().trim().refine((search) => !search.includes("\0"), "search must not contain null charachters").optional(),
-  activeDate: z.iso.date()
-    .refine((date) => !date.startsWith("0000-"), "Year must be at least 0001")
-    .optional(),
+  activeDate: transactionQueryDate.optional(),
   sortBy: z.enum(["asc", "desc"]).optional(),
   type: transactionTypeName.optional(),
 });
 
 export type ListTransactionInput = z.infer<typeof listTransactionQuerySchema>;
+
+export const transactionSummaryQuerySchema = z.object({
+  date: transactionQueryDate,
+});
 
 export const transactionParamsSchema = z.object({
   id: z.uuid(),

@@ -7,7 +7,7 @@ import type { ILedgerEntryRepository } from "../repositories/ledger-entry.reposi
 import type { ITransactionRepository } from "../repositories/transaction.repository.js";
 import type { IUserRepository } from "../repositories/user.repository.js";
 import type { ListTransactionInput, UpdateTransactionInput } from "../requests/transaction.request.js";
-import type { CreateTransactionResponse, TransactionResponse } from "../responses/transaction.response.js";
+import type { CreateTransactionResponse, TransactionResponse, TransactionSummaryResponse } from "../responses/transaction.response.js";
 import type { Category } from "../types/category.types.js";
 import type { CreateTransactionInput, Transaction, TransactionChanges, TransactionResult } from "../types/transaction.types.js";
 
@@ -22,6 +22,7 @@ type Posting = { accountId: string; amount: string };
 type FinancialEdit = { changes: TransactionChanges; previous: Map<string, string>; next: Posting[] };
 
 export interface ITransactionService {
+  getSummary(userId: string, date: string): Promise<TransactionSummaryResponse>;
   create: (userId: string, input: CreateTransactionInput) => Promise<CreateTransactionResponse>;
   delete: (userId: string, transactionId: string) => Promise<{ id: string }>;
   update: (userId: string, transactionId: string, input: UpdateTransactionInput) => Promise<void>;
@@ -39,6 +40,22 @@ export class TransactionService implements ITransactionService {
     private readonly exchangeRateRepo: Pick<IExchangeRateRepository, "findUsdCrossRate" | "findHistoricalSnapshotRate">,
     private readonly userRepo: Pick<IUserRepository, "findSetting">,
   ) { }
+
+  public async getSummary (userId: string, date: string): Promise<TransactionSummaryResponse> {
+    const settings = await this.userRepo.findSetting(userId);
+    if (!settings) throw new HttpException(404, "User settings not found");
+    const { baseCurrency } = settings;
+    const day = await this.transactionRepo.findSummary(userId, date, baseCurrency);
+    if (day?.missingSourceCurrency != null) {
+      throw new HttpException(503, `Historical exchange rate unavailable for ${day.missingSourceCurrency} to ${baseCurrency} on ${date}`);
+    }
+    return {
+      currency: baseCurrency,
+      income: day?.income ?? "0",
+      expense: day?.expense ?? "0",
+      netTotal: day?.netTotal ?? "0",
+    };
+  }
 
   public async create(userId: string, input: CreateTransactionInput): Promise<CreateTransactionResponse> {
     switch (input.type) {
