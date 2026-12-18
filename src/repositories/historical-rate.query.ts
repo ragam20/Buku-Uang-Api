@@ -10,6 +10,10 @@ type HistoricalRateLookup = {
   date: string | SQLWrapper;
 };
 
+/**
+ * Selects the latest base-to-quote rate on or before the requested date.
+ * Includes its reciprocal so the same pair can be used in reverse.
+ */
 export function historicalPairQuery(db: Pick<Database, "select">, { base, quote, date }: HistoricalRateLookup) {
   return db.select({
     rate: exchangeRateHistory.rate,
@@ -22,6 +26,10 @@ export function historicalPairQuery(db: Pick<Database, "select">, { base, quote,
   )).orderBy(desc(exchangeRateHistory.rateDate)).limit(1);
 }
 
+/**
+ * Derives a base-to-quote rate by dividing USD-to-quote by USD-to-base.
+ * Uses the latest date on or before the requested date with both USD rates.
+ */
 export function historicalUsdCrossQuery(db: Pick<Database, "select">, { base, quote, date }: HistoricalRateLookup) {
   const usdBase = alias(exchangeRateHistory, "usd_base");
   const usdQuote = alias(exchangeRateHistory, "usd_quote");
@@ -41,6 +49,11 @@ export function historicalUsdCrossQuery(db: Pick<Database, "select">, { base, qu
   )).orderBy(desc(usdBase.rateDate)).limit(1);
 }
 
+/**
+ * Selects the candidate with the latest rate date. For ties, prefers direct,
+ * then inverse, then USD cross rates. USD cross applies only to non-USD pairs.
+ * Returns no rows when no candidate is available.
+ */
 export function resolvedHistoricalRateQuery(db: Pick<Database, "select">, { base, quote, date }: HistoricalRateLookup) {
   const direct = historicalPairQuery(db, { base, quote, date }).as("historical_direct");
   const inverse = historicalPairQuery(db, { base: quote, quote: base, date }).as("historical_inverse");
@@ -71,7 +84,10 @@ export function resolvedHistoricalRateQuery(db: Pick<Database, "select">, { base
     .from(candidates).orderBy(desc(candidates.rateDate), candidates.priority).limit(1);
 }
 
+/**
+ * Divides using numeric precision that accommodates ratios as small as 1e-30.
+ * Rounds to 45 decimal places and trims trailing fractional zeros.
+ */
 function historicalRatio(numerator: SQLWrapper, denominator: SQLWrapper) {
-  // Ratios between history rates can be as small as 1e-30.
   return sql<string>`trim_scale(round(${numerator}::numeric(90, 60) / ${denominator}, 45))`;
 }

@@ -88,6 +88,7 @@ export const updateTransactionRequest = z.strictObject({
 export type UpdateTransactionInput = z.infer<typeof updateTransactionRequest>;
 
 const transactionTypeName = z.enum(transactionTypeEnum.enumValues);
+export const transactionTypeWithoutBalanceAdjustment = transactionTypeName.exclude(["balance_adjustment"]);
 
 export const listTransactionQuerySchema = z.object({
   search: z.string().trim().refine((search) => !search.includes("\0"), "search must not contain null charachters").optional(),

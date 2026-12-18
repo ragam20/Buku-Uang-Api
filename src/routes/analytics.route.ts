@@ -20,5 +20,6 @@ export class AnalyticsRoute {
 
   private initializeRoute() {
     this.router.get("/income-expense", authenticate, this.analyticsController.getIncomeExpenseTrend);
+    this.router.get("/category-breakdown", authenticate, this.analyticsController.getCategoryBreakdown);
   }
 }
