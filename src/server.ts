@@ -15,7 +15,7 @@ import * as google from "./google/index.js";
 const app = express();
 
 app.use(cookieParser());
-app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true }));
+app.use(cors({ origin: env.FRONTEND_ORIGINS, credentials: true }));
 app.use(express.json({ limit: "300kb" }));
 
 // lib service

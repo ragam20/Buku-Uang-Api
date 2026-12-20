@@ -3,6 +3,13 @@ import * as z from "zod"
 
 dotenv.config()
 
+const frontendOrigin = z.string()
+  .trim()
+  .regex(/^https?:\/\/[^\s/?#@*\\]+\/?$/i, "Expected an HTTP(S) origin without a path or wildcard")
+  .pipe(z.url())
+  .transform((url) => new URL(url).origin)
+  .refine((origin) => !origin.includes("*"), "Wildcard origins are not allowed")
+
 const envSchema = z.object({
   APP_ENV: z.enum(["dev", "development", "prod", "production"]).default("dev"),
   APP_PORT: z.coerce.number().int().positive().default(3000),
@@ -38,10 +45,15 @@ const envSchema = z.object({
 
   GOOGLE_CLIENT_ID: z.string().trim().default(""),
   GOOGLE_CLIENT_SECRET: z.string().trim().default(""),
-  FRONTEND_ORIGIN: z.url({ protocol: /^https?$/ }).transform((url) => new URL(url).origin),
+  FRONTEND_ORIGINS: z.string()
+    .transform((value) => value.split(","))
+    .pipe(z.array(frontendOrigin).min(1)),
 })
 
-const parse = envSchema.safeParse(process.env)
+const parse = envSchema.safeParse({
+  ...process.env,
+  FRONTEND_ORIGINS: process.env.FRONTEND_ORIGINS || process.env.FRONTEND_ORIGIN,
+})
 
 if (!parse.success) {
   throw new Error(`
