@@ -1,0 +1,324 @@
+name: cd_buku_uang_api
+
+on:
+  workflow_run:
+    workflows: ["ci_buku_uang_api"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: buku-uang-production
+  cancel-in-progress: false
+
+env:
+  COMPOSE_PROJECT_NAME: buku-uang-api
+  IMAGE_NAME: buku-uang-api
+  IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  deploy:
+    name: Deploy Backend Production
+    runs-on: [self-hosted, linux]
+    environment: production
+    timeout-minutes: 30
+
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Check latest commit
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          LATEST_SHA=$(curl -fsS \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | jq -er '.sha'
+          )
+
+          if [[ "$LATEST_SHA" != "$(git rev-parse HEAD)" ]]; then
+            echo "A newer commit exists on main."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate deployment environment
+        if: steps.revision.outputs.deploy == 'true'
+        env:
+          DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+          BACKUP_ROOT: ${{ vars.BACKUP_DIR }}
+        run: |
+          set -euo pipefail
+
+          for dir in "$DEPLOY_DIR" "$BACKUP_ROOT"; do
+            [[ "$dir" == /* ]] || { echo "::error::DEPLOY_DIR and BACKUP_DIR must be absolute paths."; exit 1; }
+          done
+
+          DEPLOY_DIR=$(realpath -m "$DEPLOY_DIR")
+          BACKUP_ROOT=$(realpath -m "$BACKUP_ROOT")
+          for dir in "$DEPLOY_DIR" "$BACKUP_ROOT"; do
+            if [[ "$dir" == / || "$dir" == *[$'\r\n:,']* ]]; then
+              echo "::error::Use non-root paths without commas, colons or line breaks."
+              exit 1
+            fi
+          done
+          BACKUP_DIR="$BACKUP_ROOT/backups"
+          ENV_FILE="$DEPLOY_DIR/.env"
+          test -f "$ENV_FILE" && test -r "$ENV_FILE" || {
+            echo "::error::Production .env is missing or unreadable."
+            exit 1
+          }
+          if [[ -L "$BACKUP_DIR" || -L "$DEPLOY_DIR/releases" ]]; then
+            echo "::error::Backup and release directories cannot be symlinks."
+            exit 1
+          fi
+
+          docker version
+          docker compose version
+          docker compose --env-file "$ENV_FILE" -f docker-compose.yaml config --quiet
+
+          # Check stopped containers too, before Compose can create a new project.
+          containers=$(docker ps -a --format '{{.Names}}')
+          for name in buku-uang-api buku_uang_db buku_uang_redis; do
+            if grep -Fxq "$name" <<< "$containers"; then
+              project=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$name")
+              if [[ "$project" != "$COMPOSE_PROJECT_NAME" ]]; then
+                echo "::error::$name belongs to a different Compose project."
+                exit 1
+              fi
+            fi
+          done
+
+          mkdir -p "$BACKUP_DIR" "$DEPLOY_DIR/releases"
+          chmod 700 "$BACKUP_DIR"
+          {
+            echo "DEPLOY_DIR=$DEPLOY_DIR"
+            echo "BACKUP_DIR=$BACKUP_DIR"
+            echo "COMPOSE_ENV_FILES=$ENV_FILE"
+          } >> "$GITHUB_ENV"
+
+      - name: Build Docker images
+        id: build
+        if: steps.revision.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+
+          docker build --target builder -t "$IMAGE_NAME:migrate-$IMAGE_TAG" .
+          docker build -t "$IMAGE_NAME:$IMAGE_TAG" .
+
+      # Prepare compose override for release
+      - name: Prepare deployment configuration
+        if: steps.revision.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+
+          RELEASE_DIR="$DEPLOY_DIR/releases/$IMAGE_TAG"
+          mkdir "$RELEASE_DIR"
+
+          cp docker-compose.yaml "$RELEASE_DIR/compose.yaml"
+
+          cat > "$RELEASE_DIR/override.yaml" << EOF
+          services:
+            api:
+              image: $IMAGE_NAME:$IMAGE_TAG
+            worker:
+              image: $IMAGE_NAME:$IMAGE_TAG
+          EOF
+
+          cat > "$RUNNER_TEMP/migrate.yaml" << EOF
+          services:
+            api:
+              image: $IMAGE_NAME:migrate-$IMAGE_TAG
+          EOF
+
+          # Use the same readiness checks for a new release and a rollback.
+          cat > "$RUNNER_TEMP/verify-release.sh" <<'EOF'
+          set -euo pipefail
+
+          for attempt in {1..20}; do
+            api=$(docker compose ps -q --status running api)
+            worker=$(docker compose ps -q --status running worker)
+            if [[ -n "$api" && -n "$worker" ]] &&
+              started=$(docker inspect -f '{{.State.StartedAt}}' "$worker") &&
+              docker exec "$api" node -e '
+                fetch("http://127.0.0.1:3000/api/users/me", {
+                  signal: AbortSignal.timeout(3000)
+                })
+                .then(response => process.exit(response.status === 401 ? 0 : 1))
+                .catch(() => process.exit(1))
+              ' &&
+              docker logs --since "$started" "$worker" 2>&1 |
+                grep -F "[Worker] Started successfully" > /dev/null &&
+              [[ "$(docker inspect -f '{{.State.Status}} {{.State.StartedAt}}' "$worker")" == "running $started" ]]
+            then
+              echo "API and worker are ready."
+              exit 0
+            fi
+            echo "Waiting for application... ($attempt/20)"
+            sleep 3
+          done
+          docker compose ps
+          exit 1
+          EOF
+
+          {
+            echo "RELEASE_DIR=$RELEASE_DIR"
+            echo "COMPOSE_FILE=$RELEASE_DIR/compose.yaml:$RELEASE_DIR/override.yaml"
+          } >> "$GITHUB_ENV"
+
+      - name: Start PostgreSQL and Redis
+        if: steps.revision.outputs.deploy == 'true'
+        run: docker compose up -d --no-recreate --wait --wait-timeout 120 postgres redis
+
+      - name: Backup PostgreSQL
+        id: backup
+        if: steps.revision.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+
+          BACKUP_FILE="$BACKUP_DIR/buku-uang-$(date -u +%Y%m%d-%H%M%S).dump"
+          trap 'rm -f -- "$BACKUP_FILE.tmp"' EXIT
+          docker compose exec -T postgres \
+            sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$BACKUP_FILE.tmp"
+
+          test -s "$BACKUP_FILE.tmp"
+          docker compose exec -T postgres pg_restore --list < "$BACKUP_FILE.tmp" > /dev/null
+          mv "$BACKUP_FILE.tmp" "$BACKUP_FILE"
+
+      - name: Run database migrations
+        id: migrate
+        if: steps.revision.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+
+          docker compose \
+            -f "$RELEASE_DIR/compose.yaml" \
+            -f "$RUNNER_TEMP/migrate.yaml" \
+            run --rm --no-deps -T --pull never \
+            api pnpm db:migrate
+
+      # Deploy API and worker
+      - name: Deploy API and Worker
+        id: deploy
+        if: steps.revision.outputs.deploy == 'true'
+        run: |
+          set -euo pipefail
+
+          docker compose up \
+            -d \
+            --no-build \
+            --pull never \
+            --no-deps \
+            api worker
+
+      - name: Verify deployment
+        id: verify
+        if: steps.revision.outputs.deploy == 'true'
+        run: bash "$RUNNER_TEMP/verify-release.sh"
+
+      - name: Save successful release
+        if: steps.verify.outcome == 'success'
+        run: |
+          set -euo pipefail
+
+          if [[ -L "$DEPLOY_DIR/current" ]]; then
+            ln -sfn "$(readlink -f "$DEPLOY_DIR/current")" \
+              "$DEPLOY_DIR/previous"
+          fi
+
+          ln -sfn "$RELEASE_DIR" "$DEPLOY_DIR/current"
+          touch "$RELEASE_DIR/.success"
+
+      - name: Roll back and verify application
+        id: rollback
+        if: >-
+          failure() &&
+          (steps.deploy.outcome == 'failure' ||
+           steps.verify.outcome == 'failure') &&
+          vars.ALLOW_APP_ROLLBACK == 'true'
+        run: |
+          set -euo pipefail
+
+          if [[ ! -L "$DEPLOY_DIR/current" ]]; then
+            echo "No previous release available."
+            exit 1
+          fi
+
+          echo "Restoring previous application release..."
+
+          export COMPOSE_FILE="$DEPLOY_DIR/current/compose.yaml:$DEPLOY_DIR/current/override.yaml"
+          docker compose up -d --no-build --pull never --no-deps api worker
+          bash "$RUNNER_TEMP/verify-release.sh"
+
+      - name: Retain seven days of backups and three successful releases
+        if: steps.verify.outcome == 'success'
+        run: |
+          set -euo pipefail
+
+          find "$BACKUP_DIR" -maxdepth 1 -type f -name 'buku-uang-*.dump' -mmin +10080 -delete
+
+          # Only remove files and tags created by this workflow.
+          find "$DEPLOY_DIR/releases" -mindepth 2 -maxdepth 2 -type f -name .success -printf '%T@ %P\n' |
+            sort -nr | tail -n +4 | while read -r _ marker; do
+              tag=${marker%/.success}
+              [[ "$tag" =~ ^[0-9a-f]{40}-[0-9]+-[0-9]+$ ]] || continue
+              dir="$DEPLOY_DIR/releases/$tag"
+              [[ "$dir" -ef "$DEPLOY_DIR/current" || "$dir" -ef "$DEPLOY_DIR/previous" ]] && continue
+              image="$IMAGE_NAME:$tag"
+              if docker image inspect "$image" > /dev/null 2>&1; then
+                users=$(docker ps -aq --filter "ancestor=$image")
+                [[ -z "$users" ]] || continue
+                docker image rm "$image"
+              fi
+              rm -- "$dir/compose.yaml" "$dir/override.yaml" "$dir/.success"
+              rmdir "$dir"
+            done
+
+      - name: Remove temporary migration image
+        if: always() && steps.build.outcome != 'skipped' && steps.build.outcome != ''
+        run: |
+          image="$IMAGE_NAME:migrate-$IMAGE_TAG"
+          if docker image inspect "$image" > /dev/null 2>&1; then
+            users=$(docker ps -aq --filter "ancestor=$image")
+            if [[ -z "$users" ]]; then
+              docker image rm "$image"
+            fi
+          fi
+
+      - name: Deployment summary
+        if: always()
+        run: |
+          {
+            echo "## Buku Uang API Deployment"
+            echo ""
+            echo "| Property | Value |"
+            echo "|---|---|"
+            echo "| Environment | Production |"
+            echo "| Commit | ${{ github.event.workflow_run.head_sha }} |"
+            echo "| Backup | ${{ steps.backup.outcome }} |"
+            echo "| Migration | ${{ steps.migrate.outcome }} |"
+            echo "| Deployment | ${{ steps.deploy.outcome }} |"
+            echo "| Verification | ${{ steps.verify.outcome }} |"
+            echo "| Rollback and verification | ${{ steps.rollback.outcome }} |"
+            echo "| Status | ${{ job.status }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
