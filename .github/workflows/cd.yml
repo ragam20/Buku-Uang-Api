@@ -21,7 +21,7 @@ env:
 jobs:
   deploy:
     name: Deploy Backend Production
-    runs-on: [self-hosted, linux, backend-production]
+    runs-on: [self-hosted, linux]
     environment: production
     timeout-minutes: 30
 
