@@ -11,7 +11,7 @@ export interface GoogleVerifyIDResponse {
 }
 
 export interface IGoogleAuthService {
-  verifyCode: (code: string) => Promise<GoogleVerifyIDResponse>;
+  verifyCode: (code: string, origin: string) => Promise<GoogleVerifyIDResponse>;
 }
 
 export class GoogleAuthService implements IGoogleAuthService {
@@ -21,12 +21,12 @@ export class GoogleAuthService implements IGoogleAuthService {
     private readonly clientSecret: string,
   ) { }
 
-  public async verifyCode(code: string): Promise<GoogleVerifyIDResponse> {
+  public async verifyCode(code: string, origin: string): Promise<GoogleVerifyIDResponse> {
     if (!this.clientId || !this.clientSecret) {
       throw new HttpException(503, "Google sign-in is unavailable");
     }
 
-    const { tokens } = await this.client.getToken(code).catch((error: unknown) => {
+    const { tokens } = await this.client.getToken({ code, redirect_uri: origin }).catch((error: unknown) => {
       const response = error instanceof Error && "response" in error ? error.response : undefined;
       const data = response && typeof response === "object" && "data" in response ? response.data : undefined;
       if (data && typeof data === "object" && "error" in data && data.error === "invalid_grant") {
