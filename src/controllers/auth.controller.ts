@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from "express";
+import type { CookieOptions, NextFunction, Request, Response } from "express";
 import { env } from "../config/env.js";
 import type { IAuthService } from "../services/auth.service.js";
 import * as authRequest from "../requests/index.js";
@@ -16,13 +16,9 @@ export class AuthController {
 
   loginByGoogle = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      const origin = this.requireFrontendOrigin(req);
       const request = authRequest.loginByGoogleSchema.parse(req.body);
-      const origin = req.get("Origin");
-      if (
-        !origin ||
-        !env.FRONTEND_ORIGINS.includes(origin) ||
-        req.get("X-Requested-With")?.toLowerCase() !== "xmlhttprequest"
-      ) {
+      if (req.get("X-Requested-With")?.toLowerCase() !== "xmlhttprequest") {
         throw new HttpException(403, "Invalid Google sign-in request");
       }
 
@@ -37,6 +33,7 @@ export class AuthController {
   };
 
   refreshToken = async (req: Request, res: Response) => {
+    this.requireFrontendOrigin(req);
     const refToken = this.getRefreshToken(req);
 
     const result = await this.authService.refreshToken(refToken);
@@ -47,6 +44,7 @@ export class AuthController {
   };
 
   revokeSession = async (req: Request, res: Response) => {
+    this.requireFrontendOrigin(req);
     const refToken = this.getRefreshToken(req);
 
     await this.authService.revokeToken(refToken);
@@ -58,6 +56,7 @@ export class AuthController {
 
   register = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      this.requireFrontendOrigin(req);
       const request = authRequest.registerSchema.parse(req.body);
 
       const result = await this.authService.register(request);
@@ -72,6 +71,7 @@ export class AuthController {
 
   loginByUsername = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      this.requireFrontendOrigin(req);
       const request = authRequest.loginByUsernameSchema.parse(req.body);
       const result = await this.authService.loginByUsername(request);
 
@@ -85,6 +85,7 @@ export class AuthController {
 
   loginByEmail = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      this.requireFrontendOrigin(req);
       const request = authRequest.loginByEmailSchema.parse(req.body);
       const result = await this.authService.loginByEmail(request);
 
@@ -116,23 +117,33 @@ export class AuthController {
     }
   };
 
-  private removeTokenFromCookies(res: Response) {
-    res.clearCookie(this.REFRESH_TOKEN, {
+  private requireFrontendOrigin(req: Request): string {
+    const origin = req.get("Origin");
+    if (!origin || !env.FRONTEND_ORIGINS.includes(origin)) {
+      throw new HttpException(403, "Invalid request origin");
+    }
+    return origin;
+  }
+
+  private refreshCookieOptions(): CookieOptions {
+    const dev = isDev();
+    return {
       httpOnly: true,
-      secure: !isDev(),
-      sameSite: "lax",
+      secure: !dev,
+      sameSite: dev ? "lax" : "none",
       path: this.REFRESH_TOKEN_PATH,
-    })
+    };
+  }
+
+  private removeTokenFromCookies(res: Response) {
+    res.clearCookie(this.REFRESH_TOKEN, this.refreshCookieOptions());
   }
 
   private addTokenToCookies(res: Response, refToken: string, expiresAt: Date) {
     res.cookie(this.REFRESH_TOKEN, refToken, {
-      httpOnly: true,
-      secure: !isDev(),
-      sameSite: "lax",
+      ...this.refreshCookieOptions(),
       expires: expiresAt,
-      path: this.REFRESH_TOKEN_PATH,
-    })
+    });
   }
 
   private getRefreshToken(req: Request): string {
