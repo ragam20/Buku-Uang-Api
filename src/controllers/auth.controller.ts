@@ -17,14 +17,16 @@ export class AuthController {
   loginByGoogle = async (req: Request, res: Response, next: NextFunction) => {
     try {
       const request = authRequest.loginByGoogleSchema.parse(req.body);
+      const origin = req.get("Origin");
       if (
-        req.get("Origin") !== env.FRONTEND_ORIGIN ||
+        !origin ||
+        !env.FRONTEND_ORIGINS.includes(origin) ||
         req.get("X-Requested-With")?.toLowerCase() !== "xmlhttprequest"
       ) {
         throw new HttpException(403, "Invalid Google sign-in request");
       }
 
-      const result = await this.authService.loginByGoogle(request);
+      const result = await this.authService.loginByGoogle(request, origin);
 
       this.addTokenToCookies(res, result.refreshToken, result.expiresAt);
 

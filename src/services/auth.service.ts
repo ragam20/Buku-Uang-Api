@@ -31,7 +31,7 @@ export interface IAuthService {
   verifyOtp: (input: VerifyOtpInput) => Promise<VerifyOtpResponse>;
   refreshToken: (token: string) => Promise<RefreshTokenResult>;
   revokeToken: (token: string) => Promise<void>;
-  loginByGoogle: (input: LoginByGoogleInput) => Promise<LoginResult>;
+  loginByGoogle: (input: LoginByGoogleInput, origin: string) => Promise<LoginResult>;
 }
 
 export class AuthService implements IAuthService {
@@ -43,8 +43,8 @@ export class AuthService implements IAuthService {
     private readonly googleAuthService: IGoogleAuthService,
   ) { }
 
-  public async loginByGoogle({ code }: LoginByGoogleInput): Promise<LoginResult> {
-    const identity = await this.googleAuthService.verifyCode(code);
+  public async loginByGoogle({ code }: LoginByGoogleInput, origin: string): Promise<LoginResult> {
+    const identity = await this.googleAuthService.verifyCode(code, origin);
     const user = await this.authRepo.findOrCreateGoogleUser(identity.googleId, identity.email, {
       firstName: Array.from(identity.firstName?.trim() || "Google User").slice(0, 40).join(""),
       lastName: Array.from(identity.lastName?.trim() ?? "").slice(0, 40).join("") || null,
