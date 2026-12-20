@@ -22,7 +22,7 @@ concurrency:
 jobs:
   ci:
     name: Validate Backend
-    runs-on: [self-hosted, linux, backend-server]
+    runs-on: [self-hosted, linux]
     timeout-minutes: 15
 
     steps:
