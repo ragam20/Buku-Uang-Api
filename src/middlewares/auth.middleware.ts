@@ -13,7 +13,7 @@ export const authenticate: RequestHandler = async (req, res, next) => {
     const payload = await verifyToken(token);
 
     if (!payload.sub) {
-      res.json(401).json({})
+      res.status(401).json({})
       return
     }
 
